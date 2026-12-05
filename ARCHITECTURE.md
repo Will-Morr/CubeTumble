@@ -41,7 +41,7 @@ Constraint set used everywhere:
 
 Starting defaults from [docs/research.md](docs/research.md) (uncalibrated): `θ_entry` 5° ±3°, `θ` ∈ [2°, 15°], `Δθ` ∈ [−2°, +10°].
 
-**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s for s = 25 mm and 0.455 m/s for s = 30 mm, which limits a 5° leg to about 5 arches. This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt. Once the cube's acceleration is included, starting from rest in a valley needs `μ ≥ (cosθ − ¼sinθ)/(cosθ + ¼sinθ)`, which is about 0.96 at 5°. This is stricter than the static `tan(45° − θ)`. The 50° chute floor stalls the cube if `μ ≥ tan(45° + θ_entry)` (about 1.19). The usable μ window is therefore narrow, about [0.90, 1.19]. It must be calibrated on a print.
+**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s for s = 25 mm and 0.455 m/s for s = 30 mm, which limits a 5° leg to about 5 arches. This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt. Once the cube's acceleration is included, starting from rest in a valley needs `μ ≥ (cosθ − ¼sinθ)/(cosθ + ¼sinθ)`, which is about 0.96 at 5°. This is stricter than the static `tan(45° − θ)`. The 50° chute floor stalls the cube if `μ ≥ tan(45° + θ_entry)` (about 1.19). With the redesigned corner (θ_entry = 10°, leftover catch speed from a sliding floor) the simulated window is μ ∈ [0.80, 1.42] at s = 8 mm. θ_entry sets the upper bound, and floor slide length sets the lower bound. It must be calibrated on a print.
 
 ### 1.3 Segment solver (the foundation)
 
@@ -78,7 +78,7 @@ The corner module exposes:
 - Slack comes from drop height (about 0.3–1.5·s) and floor length.
 - Offset from the last valley to the next first valley: `s/2 + clearance` along the old heading, `−s/2 + (s + floor)·cos(45° + θ_entry)` along the new heading, and `−drop − (s + floor)·sin(45° + θ_entry)` vertically.
 - A floor range of 0–1·s covers only about 0.64·s of run, less than `P`, so some side lengths are unreachable. A floor up to about 1.4·s closes the gap.
-- **Overspin wall:** the slot's back wall is vertical up to a knee, then leans back over the slot (defaults: 20° lean, 1.5·s tall, standoff s + 1 mm from the last valley). The cube's far corner meets it as the cube becomes square above the slot. The wall stops forward spin and deflects the cube down. Ideally the cube would run out of momentum and drop on its own, but that is not mechanically realistic. Tune the wall after printing.
+- **Overspin wall:** the slot's back wall is vertical up to a knee, then leans back over the slot (defaults: 10° lean, 1.1·s tall, leg end set back 0.6 mm from the last valley). The cube's far corner meets it as the cube becomes square above the slot. The wall stops forward spin and deflects the cube down. Ideally the cube would run out of momentum and drop on its own, but that is not mechanically realistic. Tune the wall after printing.
 - Each corner adds about 42 mm of drop (s = 30 mm), so most of the sculpture's height comes from corners, not legs.
 
 Alternatives are listed in [docs/research.md](docs/research.md).
@@ -93,6 +93,11 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 
 ## 4. 3D geometry and export
 
+- **Print in place, no supports (FDM, 0.4 mm nozzle):**
+  - Solid stepped tower: every leg and chute is solid down to a 2 mm base plate.
+  - Where a leg passes under other parts it runs through a tunnel with a 45° pointed roof.
+  - Overhangs are kept ≤ 45°, walls are at least 0.8 mm, and cube clearance is 0.3 mm per side.
+  - `validate.overhangs()` and `validate.islands()` check the final mesh.
 - Sweep each leg's 2D profile laterally to the track width, add side walls/rails and a base, and union with corner chutes.
 - Export STL/3MF. Libraries: `trimesh` + `manifold3d` for robust booleans. **[APPROVED]**
 - Later: generated support columns/frame, splitting into printable parts with alignment keys.
@@ -103,7 +108,7 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 - Dynamic: `sim.py` is a reduced model. Rolling and pivoting are 1-DOF Lagrange motions, with friction-cone and lift-off checks and inelastic impacts at corners. `scripts/animate_spiral.py` renders the multi-cube animation and a μ sweep. MuJoCo or PyBullet would only be needed for the slip and flight phases this model doesn't resolve.
 - Known sim findings for the V-slot corner:
   - The cube lifts off at every tip-off and hits the overspin wall in flight.
-  - A cube can wedge between the last valley's edge and the 20° wall whenever μ ≥ 0.34. **The wall must be redesigned.**
+  - The original corner wedged the cube against the 20° wall for μ ≥ 0.11–0.27. Fixed by setting the leg end back 0.6 mm (edge E) over a vertical near wall. A statics check now gives wedging only for μ ≥ 1.54. Caveat: a cube pressed in by the impact can hold at μ ≥ 0.875.
   - The landing on P slides rather than pivoting cleanly.
 
 ## 6. Package layout
