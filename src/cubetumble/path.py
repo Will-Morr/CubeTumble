@@ -1,0 +1,176 @@
+"""Plan a track for an explicit turn sequence: start chute, legs and V-slot corners, then a drop-off."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from cubetumble import corner
+from cubetumble.corner import Chute
+from cubetumble.profile import chain, pitch, valleys
+from cubetumble.segment import DEFAULT, Constraints, Segment, radial_limits, solve_n
+
+G = 9.81  # m/s²
+
+
+# Solid dimensions in mm unless noted. The planner needs them for clearance; mesh.py builds from them.
+@dataclass(frozen=True)
+class Dims:
+    wall: float = 2.4  # side wall thickness
+    wall_h: float = 0.5  # × s, side wall top above the valley line
+    base: float = 3.0  # bed thickness below the valley line
+    chamfer: float = 1.5  # 45° lead-in on the inner top edge of side walls
+    column: float = 12.0  # support column side
+    plinth: float = 1.0  # × s, base plate top to the lowest part
+    plate: float = 3.0  # base plate thickness
+
+
+def turn(h, d):
+    return np.array([h[1], -h[0]]) if d == "R" else np.array([-h[1], h[0]])
+
+
+def up(xy, z=0.0):
+    return np.array([xy[0], xy[1], z])
+
+
+@dataclass
+class Corner:
+    end: np.ndarray  # incoming end valley v_N (3D); virtual for the start chute
+    h_in: np.ndarray
+    h_out: np.ndarray
+    drop: float
+    floor: float
+
+    def valley(self, s, theta_entry, clearance):
+        x, u, z = corner.offset(self.drop, self.floor, s, theta_entry, clearance)
+        return self.end + up(x * self.h_in + u * self.h_out, z)
+
+
+@dataclass
+class Leg:
+    start: np.ndarray
+    heading: np.ndarray
+    seg: Segment
+
+    def world(self, pts):
+        """(along, z) points of the leg's vertical plane → 3D."""
+        return self.start + pts[:, :1] * up(self.heading) + pts[:, 1:] * [0, 0, 1]
+
+    def valleys(self, s):
+        return self.world(valleys(self.seg.tilts, s))
+
+    def chain(self, s, n=61):
+        return self.world(chain(self.seg.tilts, s, n=n))
+
+
+@dataclass
+class Track:
+    c: Constraints
+    chute: Chute
+    dims: Dims
+    corners: list[Corner]  # corners[k] feeds legs[k]; corners[0] is the start chute
+    legs: list[Leg]
+    lip: float
+
+
+def exit_speed(tilts, s):
+    """m/s after the leg, from rest: Δ(v²) = 1.5·g·P·sinθ per arch."""
+    return np.sqrt(1.5 * G * pitch(s) / 1e3 * np.sum(np.sin(tilts)))
+
+
+def liftoff_speed(theta, s):
+    return np.sqrt(G * s / 2e3 * np.sqrt(2) * np.cos(theta))
+
+
+def _fit(run, c, chute):
+    """Leg segment and preceding floor slide so that V0's u-offset + leg run = run."""
+    s, P, th = c.s, pitch(c.s), c.theta_entry
+    u = lambda f: corner.offset(0, f, s, th, chute.clearance)[1]
+    f_lo, f_hi = np.multiply(chute.floor, s)
+    L_lo, L_hi = run - u(f_hi), run - u(f_lo)
+    best = None
+    for N in range(1, (c.max_arches or int(L_hi / P) + 1) + 1):
+        L = N * P * np.cos(th)
+        H = L * np.tan(th)
+        if L < L_lo:
+            continue
+        if L > L_hi:  # steepen to shorten; aim 0.25 mm inside so the band's curvature can't leave the range
+            L_t, r = L_hi - min(0.25, (L_hi - L_lo) / 2), N * P
+            for _ in range(4):
+                psi = np.arccos(min(L_t / r, 1))
+                r = np.mean(radial_limits(N, [psi], c)[0])
+            if not np.isfinite(r):
+                continue
+            L, H = r * np.cos(psi), r * np.sin(psi)
+        seg = solve_n(L, H, N, c)
+        if seg is None or exit_speed(seg.tilts, s) > liftoff_speed(seg.tilts[-1], s):
+            continue
+        cost = np.arctan2(seg.H, seg.L) - th
+        if best is None or cost < best[0]:
+            best = (cost, corner.floor_for(run - seg.L, s, th), seg)
+    if best is None:
+        raise ValueError(f"no leg fits run {run:.2f} mm: needs leg L in [{L_lo:.2f}, {L_hi:.2f}] with "
+                         f"N <= {c.max_arches} and below lift-off speed; lattice runs are N·{P * np.cos(th):.2f}. "
+                         f"Adjust the side length or widen Chute.floor.")
+    return best[1], best[2]
+
+
+def plan(start, heading, turns, sides, c=DEFAULT, chute=Chute(), dims=Dims(), drop=None, lip=0.0):
+    """Track through `turns` ("R"/"L") with plan-view side lengths `sides` (len(turns) + 1).
+
+    start: release point of the start chute (a corner with no incoming leg): plan position of the
+    dropped cube's center, z of its bottom. Side k runs along its leg's centerline from the previous
+    centerline crossing (or the start) to the next crossing (or the end of the drop-off lip).
+    Each side is closed exactly by the preceding chute's floor slide; drop is per corner, in mm.
+    """
+    s, cl, th = c.s, chute.clearance, c.theta_entry
+    drop = chute.drop[0] * s if drop is None else drop
+    h = np.asarray(heading, float) / np.linalg.norm(heading)
+    h_in = turn(h, "L")
+    end = np.asarray(start, float) - up((s / 2 + cl) * h_in)
+    corners, legs = [], []
+    for k, side in enumerate(sides):
+        floor, seg = _fit(side - (s / 2 + cl if k < len(turns) else lip), c, chute)
+        corners.append(Corner(end, h_in, h, drop, floor))
+        legs.append(Leg(corners[-1].valley(s, th, cl), h, seg))
+        if k < len(turns):
+            end, h_in, h = legs[-1].valleys(s)[-1], h, turn(h, turns[k])
+    track = Track(c, chute, dims, corners, legs, lip)
+    need = s * (1 + dims.wall_h) + dims.base
+    bad = [(i, j, g) for i, j, g in crossings(track) if g < need]
+    if bad:
+        raise ValueError(f"self-intersection: (part, part, gap mm) {bad}, need gap >= {need:.1f}")
+    return track
+
+
+def boxes(track):
+    """Plan-view boxes [part, x0, x1, y0, y1, z_lo, z_hi]; part 2k is corner k, 2k+1 is leg k.
+
+    Legs get one box per arch with z over the valley line; corners span V0 up to the wall top.
+    """
+    c, ch, d = track.c, track.chute, track.dims
+    hw = c.s / 2 + ch.clearance + d.wall
+    out = []
+    for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
+        far = cor.end + up((c.s + 2 * ch.clearance) * cor.h_in)
+        v0, top = leg.start, cor.end[2] + ch.wall_height * c.s
+        out.append([2 * k, *_xy_box([cor.end, far, v0], hw), v0[2], top])
+        v = leg.valleys(c.s)
+        out += [[2 * k + 1, *_xy_box(v[i:i + 2], hw), v[i + 1, 2], v[i, 2]] for i in range(len(v) - 1)]
+    return out
+
+
+def _xy_box(pts, hw):
+    p = np.asarray(pts)[:, :2]
+    return p[:, 0].min() - hw, p[:, 0].max() + hw, p[:, 1].min() - hw, p[:, 1].max() + hw
+
+
+def crossings(track):
+    """(upper part, lower part, vertical gap) for every plan-view overlap of non-neighboring parts."""
+    gaps, bs = {}, boxes(track)
+    for p in bs:
+        for q in bs:
+            if q[0] - p[0] > 2 and p[1] < q[2] and q[1] < p[2] and p[3] < q[4] and q[3] < p[4]:
+                hi, lo = (p, q) if p[5] > q[5] else (q, p)
+                key = (hi[0], lo[0])
+                gaps[key] = min(gaps.get(key, np.inf), hi[5] - lo[6])
+    return [(*k, g) for k, g in gaps.items()]
