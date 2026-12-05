@@ -54,10 +54,16 @@ def _sweep(polys, v, z_floor=None):
     return m.warp_batch(follow)
 
 
-def _leg_line(leg, track, lip):
-    """Track surface and valleys (along, z) of a leg: cut at edge E, or extended by the drop-off lip."""
+def _leg_line(leg, track, lip, lead=0.0):
+    """Track surface and valleys (along, z) of a leg: cut at edge E, or extended by the drop-off lip.
+
+    lead: plan mm of a start pocket before valley 0, along the previous arch's tangent (the V-slot floor's slope).
+    """
     s, tilts = track.c.s, leg.seg.tilts
     v, top = valleys(tilts, s), chain(tilts, s, n=61)
+    if lead:
+        tail = v[0] - lead * np.array([1, -np.tan(np.pi / 4 + tilts[0])])
+        v, top = np.vstack([tail, v]), np.vstack([tail, top])
     if lip:  # continue the last arch's tangent down past the end valley, lip mm in plan
         tip = v[-1] + lip * np.array([1, -np.tan(np.pi / 4 + tilts[-1])])
         return np.vstack([top, tip]), np.vstack([v, tip])
@@ -67,16 +73,16 @@ def _leg_line(leg, track, lip):
     return np.vstack([top[top[:, 0] < e[0]], e]), v
 
 
-def leg_solid(leg, track, z_floor, lip=0.0):
+def leg_solid(leg, track, z_floor, lip=0.0, lead=0.0):
     """Bed and side walls, solid down to z_floor (world z)."""
     s, d, cl = track.c.s, track.dims, track.chute.clearance
-    top, v = _leg_line(leg, track, lip)
+    top, v = _leg_line(leg, track, lip, lead)
     zf = z_floor - leg.start[2]
     u0, u1 = s / 2 + cl, s / 2 + cl + d.wall
-    bed = _xz(np.vstack([top, [[top[-1, 0], zf], [0, zf]]]), -u1, u1)
-    wh, ch = d.wall_h * s, d.chamfer
-    wall = np.array([[u0, -d.base], [u1, -d.base], [u1, wh], [u0 + ch, wh], [u0, wh - ch]])
-    return _world(bed + _sweep([wall, wall * [-1, 1]], v, zf), leg.start, leg.heading)
+    bed = _xz(np.vstack([top, [[top[-1, 0], zf], [top[0, 0], zf]]]), -u1, u1)
+    wl, wr = leg.walls or (d.wall_h * s,) * 2
+    wall = lambda h: np.array([[u0, -d.base], [u1, -d.base], [u1, h], [u0 + d.chamfer, h], [u0, h - d.chamfer]])
+    return _world(bed + _sweep([wall(wl), wall(wr) * [-1, 1]], v, zf), leg.start, leg.heading)
 
 
 def tunnel(leg, track, lip=0.0):

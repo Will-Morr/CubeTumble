@@ -51,6 +51,7 @@ class Leg:
     start: np.ndarray
     heading: np.ndarray
     seg: Segment
+    walls: tuple[float, float] | None = None  # (left, right) wall tops above the valley line, mm; None: Dims.wall_h
 
     def world(self, pts):
         """(along, z) points of the leg's vertical plane → 3D."""
