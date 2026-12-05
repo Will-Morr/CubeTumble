@@ -6,8 +6,10 @@ Units mm, s; mass cancels. Assumptions:
 - Friction demand above μ_s while climbing out of a valley is a stall: the corner stays wedged in the V.
   Above μ_s past the apex is only marked as a slip (the corner reaches the next V slightly early).
 - Lift-off (N < 0) on a leg ends the run. Flattening valleys (Δθ < 0) are passed instantly.
-- Overspin wall: hit when the cube is square; spin reverses with restitution e and the cube rocks about v_N
-  until it dies out, then drops from rest. The wedge between v_N and the wall is only checked statically.
+- Tip-off: the leg ends at edge E (Chute.setback before v_N); the cube pivots on its face at E until square.
+  After a lift-off, a ballistic flight checks whether the far top corner clears the overspin wall (vault).
+- Overspin wall: hit when the cube is square; spin reverses with restitution e and the cube rocks about E
+  until it dies out, then drops from rest. Wedging against the wall is checked statically (corner.held).
 - Landing on P, the face slap onto the floor and the catch in the V are plastic: angular momentum about
   the new contact is kept. The slap's Coulomb impulse μ_k·|v_n| comes off the slide speed.
 """
@@ -17,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from cubetumble.corner import floor_angle, landing
+from cubetumble.corner import back_wall, edge, floor_angle, held, landing, square_bottom, wedge_poses
 from cubetumble.path import G, liftoff_speed, up
 from cubetumble.profile import rot, valleys
 
@@ -122,8 +124,11 @@ def _contact(F, n):
     return N, np.where(N > 0, np.abs(T) / np.where(N > 0, N, 1), np.nan)
 
 
-def _roll(run, plane, tilts, qd, where):
-    """Roll a leg from the valley state in valley 0 (dq/dt = qd). Returns dq/dt at the last valley, or None."""
+def _roll(run, plane, tilts, qd, where, q_end=np.pi / 4):
+    """Roll a leg from the valley state in valley 0 (dq/dt = qd) until q_end on the last arch.
+
+    Returns dq/dt there, or None.
+    """
     s, p = run.s, run.p
     a, r = s / 2, s / np.sqrt(2)
     v = valleys(tilts, s)
@@ -143,7 +148,7 @@ def _roll(run, plane, tilts, qd, where):
                 return None
             qd = -ald[-1]
         geom = _arch(v[i], th, a)
-        ts, q, qdv, F = _integrate(run, geom, -np.pi / 4, qd, np.pi / 4, 1)
+        ts, q, qdv, F = _integrate(run, geom, -np.pi / 4, qd, q_end if i == len(tilts) - 1 else np.pi / 4, 1)
         N, dem = _contact(F, geom[3](q))
         slip, lift = np.flatnonzero(dem > p.mu_s), np.flatnonzero(N <= 0)
         if slip.size and q[slip[0]] < 0 and (not lift.size or slip[0] <= lift[0]):
@@ -181,13 +186,14 @@ def simulate(track, p=Params()):
     df, nf = np.array([np.cos(phi_f), -np.sin(phi_f)]), np.array([np.sin(phi_f), np.cos(phi_f)])
     for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
         name = "start chute" if k == 0 else f"corner {k}"
-        plane = (cor.end + up((a + cl) * cor.h_in), cor.h_out)  # outgoing frame (u, z), z = 0 at v_N
+        plane = (cor.end + up(ch.mid(s) * cor.h_in), cor.h_out)  # outgoing frame (u, z), z = 0 at v_N
         P, V0 = landing(cor.drop, cor.floor, s, th_e)
+        z0 = square_bottom(s, ch, track.legs[k - 1].seg.tilts[-1])[1] if k else 0.0
 
-        # Free fall of the square cube onto P, drifting the slot clearance onto the outgoing centerline.
-        tf = np.sqrt(2 * cor.drop / p.g)
+        # Free fall of the square cube onto P, drifting off the near wall onto the outgoing centerline.
+        tf = np.sqrt(2 * (cor.drop + z0) / p.g)
         ts = np.append(np.arange(0, tf, p.dt), tf)
-        run.add(plane, ts, np.column_stack([0 * ts, a - p.g * ts**2 / 2]), 0 * ts, p.g * ts, 0.0, "fall",
+        run.add(plane, ts, np.column_stack([0 * ts, a + z0 - p.g * ts**2 / 2]), 0 * ts, p.g * ts, 0.0, "fall",
                 shift=-cl * (1 - ts / tf)[:, None] * up(cor.h_in))
         run.event("land", name)
 
@@ -219,7 +225,9 @@ def simulate(track, p=Params()):
         qd = max(-(rv[0] * vin[1] - rv[1] * vin[0]) / I_corner, 0.0)
         run.event("catch", name)
         lplane, tilts = (leg.start, leg.heading), leg.seg.tilts
-        qd = _roll(run, lplane, tilts, qd, f"leg {k}")
+        last = k == len(track.legs) - 1
+        e, l = edge(s, ch.setback, tilts[-1])
+        qd = _roll(run, lplane, tilts, qd, f"leg {k}", np.pi / 4 if last else np.arctan(1 - l / a))
         if qd is None:
             return run.done()
 
@@ -235,25 +243,44 @@ def simulate(track, p=Params()):
             run.add(lplane, ts, cf, phi_end - qd * ts, np.hypot(v0[0], v0[1] - p.g * ts), -qd, "flight")
             return run.done()
 
-        # Tip off v_N into the slot until square, where the far top corner meets the overspin wall.
+        # Tip off: pivot on the back face at edge E until square, where the far top corner meets the wall.
         nxt = f"corner {k + 1}"
         run.event("corner", nxt)
-        geom, al0 = _pivot(vN, r), np.pi / 2 - thN
-        ts, al, ald, F = _integrate(run, geom, al0, -qd, np.pi / 4, -1)
-        N = _contact(F, geom[3](al))[0]
+        q_e = np.arctan(1 - l / a)
+        ac, _, _, an = _arch(valleys(tilts, s)[-2], thN, a)
+        E = vN + e
+        c0 = ac(q_e)
+        rE = np.linalg.norm(c0 - E)
+        geom, al0 = _pivot(E, rE), np.arctan2(*(c0 - E)[::-1])
+        al_sq = al0 - (np.pi / 2 - q_e - thN)
+        phi0 = phi_end + np.pi / 4 - q_e
+        ts, al, ald, F = _integrate(run, geom, al0, -qd, al_sq, -1)
+        n_face = np.einsum("kij,j->ki", rot(al - al0).transpose(2, 0, 1), an(q_e))
+        N, dem = _contact(F, n_face)
+        run.add(lplane, ts, geom[0](al), phi0 + al - al0, rE * np.abs(ald),
+                ald, "tipoff", dem, N / p.g)
+        if (dem > p.mu_s).any():
+            run.event("slip", f"{nxt}, edge E", run.t - ts[-1] + ts[np.argmax(dem > p.mu_s)])
         if (N <= 0).any():
-            run.event("lift-off", f"{nxt}, tip-off (wall catches it)", run.t + ts[np.argmax(N <= 0)])
-        run.add(lplane, ts, geom[0](al), phi_end + al - al0, r * np.abs(ald), ald, "tipoff", normal=N / p.g)
-
-        # Static wedge between the edge at v_N and a frictionless wall: the edge needs μ ≥ mu_jam to hold it.
-        b = ch.wall_angle
-        W = a / (s * (np.cos(b) - np.sin(b)))  # wall push per unit weight, from moments about v_N
-        mu_jam = np.tan(max(np.arctan2(1 + W * np.sin(b), W * np.cos(b)) - (np.pi / 4 - thN), 0))
-        if p.mu_s >= mu_jam:
-            run.event("jam risk", f"{nxt}, overspin wall (needs μ < {mu_jam:.2f} to drop)")
+            j = np.argmax(N <= 0)
+            run.event("lift-off", f"{nxt}, tip-off", run.t - ts[-1] + ts[j])
+            # Ballistic from lift-off until the far top corner reaches the overspin wall.
+            (xw, knee), (xt, zt) = back_wall(s, ch, thN)
+            tt = np.arange(0, 0.2, 1e-4)
+            cf = geom[0](al[j]) + np.outer(tt, geom[1](al[j]) * ald[j]) - np.outer(p.g * tt**2 / 2, [0, 1])
+            T = cf - vN + np.einsum("kij,j->ki", rot(al[j] - al_sq + ald[j] * tt).transpose(2, 0, 1), [a, a])
+            hit = np.argmax(T[:, 0] >= xw + np.maximum(T[:, 1] - knee, 0) * (xt - xw) / (zt - knee))
+            zb = square_bottom(s, ch, thN)[1]
+            run.event("wall hit", f"{nxt}, far corner {T[hit, 1] - zb:.2f} mm up, wall {zt - zb:.2f} mm")
+            if T[hit, 1] > zt:
+                run.event("vault", f"{nxt}, overspin wall")
+                return run.done()
+        if any(held(cs, ctr, p.mu_s) for cs, ctr in wedge_poses(s, ch, thN)):
+            run.event("jam", f"{nxt}, overspin wall")
+            return run.done()
         w = ald[-1]
-        while r * abs(w) * p.e > 5.0:  # mm/s; smaller rebounds are not worth resolving
-            ts, al, ald, F = _integrate(run, geom, np.pi / 4, -p.e * w, np.pi / 4, -1)
-            run.add(lplane, ts, geom[0](al), phi_end + al - al0, r * np.abs(ald), ald, "wall")
+        while rE * abs(w) * p.e > 5.0:  # mm/s; smaller rebounds are not worth resolving
+            ts, al, ald, F = _integrate(run, geom, al_sq, -p.e * w, al_sq, -1)
+            run.add(lplane, ts, geom[0](al), phi0 + al - al0, rE * np.abs(ald), ald, "wall")
             w = ald[-1]
         run.event("wall", nxt)

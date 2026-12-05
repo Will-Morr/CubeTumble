@@ -17,11 +17,12 @@ G = 9.81  # m/s²
 class Dims:
     wall: float = 2.4  # side wall thickness
     wall_h: float = 0.5  # × s, side wall top above the valley line
-    base: float = 3.0  # bed thickness below the valley line
+    base: float = 3.0  # solid below the valley line and V0 before the towers take over
     chamfer: float = 1.5  # 45° lead-in on the inner top edge of side walls
-    column: float = 12.0  # support column side
+    headroom: float = 0.5  # above the tumbling cube's top corner (s·√2) in a tunnel under another part
+    roof: float = 1.2  # min solid between a tunnel's 45° roof ridge and the track above it
     plinth: float = 1.0  # × s, base plate top to the lowest part
-    plate: float = 3.0  # base plate thickness
+    plate: float = 2.0  # base plate thickness
 
 
 def turn(h, d):
@@ -40,8 +41,8 @@ class Corner:
     drop: float
     floor: float
 
-    def valley(self, s, theta_entry, clearance):
-        x, u, z = corner.offset(self.drop, self.floor, s, theta_entry, clearance)
+    def valley(self, s, theta_entry, chute):
+        x, u, z = corner.offset(self.drop, self.floor, s, theta_entry, chute)
         return self.end + up(x * self.h_in + u * self.h_out, z)
 
 
@@ -84,17 +85,16 @@ def liftoff_speed(theta, s):
 def _fit(run, c, chute):
     """Leg segment and preceding floor slide so that V0's u-offset + leg run = run."""
     s, P, th = c.s, pitch(c.s), c.theta_entry
-    u = lambda f: corner.offset(0, f, s, th, chute.clearance)[1]
+    u = lambda f: corner.offset(0, f, s, th, chute)[1]
     f_lo, f_hi = np.multiply(chute.floor, s)
     L_lo, L_hi = run - u(f_hi), run - u(f_lo)
     best = None
     for N in range(1, (c.max_arches or int(L_hi / P) + 1) + 1):
         L = N * P * np.cos(th)
         H = L * np.tan(th)
-        if L < L_lo:
-            continue
-        if L > L_hi:  # steepen to shorten; aim 0.25 mm inside so the band's curvature can't leave the range
-            L_t, r = L_hi - min(0.25, (L_hi - L_lo) / 2), N * P
+        if not L_lo <= L <= L_hi:  # flatten to lengthen or steepen to shorten; aim 0.25 mm inside the range
+            m = min(0.25, (L_hi - L_lo) / 2)  # so the band's curvature can't leave it
+            L_t, r = (L_lo + m if L < L_lo else L_hi - m), N * P
             for _ in range(4):
                 psi = np.arccos(min(L_t / r, 1))
                 r = np.mean(radial_limits(N, [psi], c)[0])
@@ -104,7 +104,7 @@ def _fit(run, c, chute):
         seg = solve_n(L, H, N, c)
         if seg is None or exit_speed(seg.tilts, s) > liftoff_speed(seg.tilts[-1], s):
             continue
-        cost = np.arctan2(seg.H, seg.L) - th
+        cost = abs(np.arctan2(seg.H, seg.L) - th)
         if best is None or cost < best[0]:
             best = (cost, corner.floor_for(run - seg.L, s, th), seg)
     if best is None:
@@ -122,38 +122,46 @@ def plan(start, heading, turns, sides, c=DEFAULT, chute=Chute(), dims=Dims(), dr
     centerline crossing (or the start) to the next crossing (or the end of the drop-off lip).
     Each side is closed exactly by the preceding chute's floor slide; drop is per corner, in mm.
     """
-    s, cl, th = c.s, chute.clearance, c.theta_entry
+    s, th, mid = c.s, c.theta_entry, chute.mid(c.s)
     drop = chute.drop[0] * s if drop is None else drop
     h = np.asarray(heading, float) / np.linalg.norm(heading)
     h_in = turn(h, "L")
-    end = np.asarray(start, float) - up((s / 2 + cl) * h_in)
+    end = np.asarray(start, float) - up(mid * h_in)
     corners, legs = [], []
     for k, side in enumerate(sides):
-        floor, seg = _fit(side - (s / 2 + cl if k < len(turns) else lip), c, chute)
+        floor, seg = _fit(side - (mid if k < len(turns) else lip), c, chute)
         corners.append(Corner(end, h_in, h, drop, floor))
-        legs.append(Leg(corners[-1].valley(s, th, cl), h, seg))
+        legs.append(Leg(corners[-1].valley(s, th, chute), h, seg))
         if k < len(turns):
             end, h_in, h = legs[-1].valleys(s)[-1], h, turn(h, turns[k])
     track = Track(c, chute, dims, corners, legs, lip)
-    need = s * (1 + dims.wall_h) + dims.base
-    bad = [(i, j, g) for i, j, g in crossings(track) if g < need]
+    need = tunnel_height(track) + dims.roof
+    bad = [(i, j, g) for i, j, g in crossings(track) if g < need or j % 2 == 0]
     if bad:
-        raise ValueError(f"self-intersection: (part, part, gap mm) {bad}, need gap >= {need:.1f}")
+        raise ValueError(f"self-intersection: (part, part, gap mm) {bad}, need gap >= {need:.1f} "
+                         f"and only legs (odd parts) below others")
     return track
+
+
+def tunnel_height(track):
+    """Tunnel ridge above the valley line: the cube's swept top plus headroom, then a 45° roof (no bridge)."""
+    s, d = track.c.s, track.dims
+    return s * np.sqrt(2) + d.headroom + s / 2 + track.chute.clearance
 
 
 def boxes(track):
     """Plan-view boxes [part, x0, x1, y0, y1, z_lo, z_hi]; part 2k is corner k, 2k+1 is leg k.
 
-    Legs get one box per arch with z over the valley line; corners span V0 up to the wall top.
+    Legs get one box per arch with z over the valley line; corners span the slot and floor, V0 up to the wall top.
     """
     c, ch, d = track.c, track.chute, track.dims
     hw = c.s / 2 + ch.clearance + d.wall
     out = []
     for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
-        far = cor.end + up((c.s + 2 * ch.clearance) * cor.h_in)
-        v0, top = leg.start, cor.end[2] + ch.wall_height * c.s
-        out.append([2 * k, *_xy_box([cor.end, far, v0], hw), v0[2], top])
+        o, v0, top = cor.end + up(ch.mid(c.s) * cor.h_in), leg.start, cor.end[2] + ch.wall_height * c.s
+        x1 = max(hw, np.dot(v0 - o, up(cor.h_out)) + 1)  # the floor ends 1 mm past V0
+        pts = [o + up(x * cor.h_out + y * cor.h_in) for x in (-hw, x1) for y in (-hw, hw)]
+        out.append([2 * k, *_xy_box(pts, 0), v0[2], top])
         v = leg.valleys(c.s)
         out += [[2 * k + 1, *_xy_box(v[i:i + 2], hw), v[i + 1, 2], v[i, 2]] for i in range(len(v) - 1)]
     return out
