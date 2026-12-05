@@ -88,11 +88,15 @@ def _fit(run, c, chute):
     u = lambda f: corner.offset(0, f, s, th, chute)[1]
     f_lo, f_hi = np.multiply(chute.floor, s)
     L_lo, L_hi = run - u(f_hi), run - u(f_lo)
+    spread = (c.theta_max - c.theta_min) / 2
     best = None
     for N in range(1, (c.max_arches or int(L_hi / P) + 1) + 1):
         L = N * P * np.cos(th)
         H = L * np.tan(th)
         if not L_lo <= L <= L_hi:  # flatten to lengthen or steepen to shorten; aim 0.25 mm inside the range
+            # Skip the slow band search when no N-arch chain can reach the range (see segment.n_range).
+            if N * P * np.cos(c.theta_min) < L_lo or N * P * np.cos(spread) * np.cos(c.theta_max) > L_hi:
+                continue
             m = min(0.25, (L_hi - L_lo) / 2)  # so the band's curvature can't leave it
             L_t, r = (L_lo + m if L < L_lo else L_hi - m), N * P
             for _ in range(4):
