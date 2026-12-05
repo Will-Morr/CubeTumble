@@ -90,6 +90,13 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 - Each leg picks `(N, slope schedule)` from the feasibility map. Corners pick slack values.
 - Problem form: given start, end, and optionally a turn sequence, solve a small mixed-integer problem (integer `N` per leg, continuous slack). Without a turn sequence, search over turn sequences (A*/beam search on a coarse grid), with self-intersection and clearance checks.
 - First target: **three right turns, then drop off** (a descending square spiral, 4 legs, 3 corners).
+- **Random generator** (`generate.py`, `scripts/build_random.py`):
+  - Several independent tracks on one plate, grown leg by leg from a seeded RNG with backtracking.
+  - Leg lengths are random within the reachable set: 1–3 arches at θ_entry plus 0–1.4·s floor slack at s = 8.
+  - Every part is solid to the plate, so any plan-view overlap must be a leg tunnelling under another part with at least 17.3 mm of vertical gap (s = 8).
+  - Each drop-off needs a clear fall zone.
+  - Every layout must finish in `sim.py`.
+  - Crossings between tracks are rare unless the generator is biased toward them.
 
 ## 4. 3D geometry and export
 
@@ -132,5 +139,5 @@ docs/renders/   # committed preview images
 2. **M2**: single straight leg → STL, print test
 3. **M3**: corner chute prototype → print test, measure `θ_entry` and slack *(CAD done, print pending)*
 4. **M4**: three-right-turns-and-drop sculpture *(CAD done: `scripts/build_spiral.py`)*
-5. **M5**: general start→end planner
+5. **M5**: random multi-track generator *(done)*; general start→end planner *(open)*
 6. **M6**: dynamic sim + supports/frame
