@@ -41,7 +41,7 @@ Constraint set used everywhere:
 
 Starting defaults from [docs/research.md](docs/research.md) (uncalibrated): `θ_entry` 5° ±3°, `θ` ∈ [2°, 15°], `Δθ` ∈ [−2°, +10°].
 
-**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s (s = 25 mm). This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt (`μ ≥ tan(45° − θ)` to start from rest), so the cube or track needs a high-μ surface.
+**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s for s = 25 mm and 0.455 m/s for s = 30 mm, which limits a 5° leg to about 5 arches. This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt (`μ ≥ tan(45° − θ)` to start from rest), so the cube or track needs a high-μ surface.
 
 ### 1.3 Segment solver (the foundation)
 
@@ -76,6 +76,10 @@ The corner module exposes:
 - The cube falls into a slot (width s + 1–2 mm), where a back wall kills its old momentum.
 - It lands on a floor inclined at `45° + θ_entry`. That floor and the first arch form a 90° V, so the cube restarts from rest in the valley state.
 - Slack comes from drop height (about 0.3–1.5·s) and floor length.
+- Offset from the last valley to the next first valley: `s/2 + clearance` along the old heading, `−s/2 + (s + floor)·cos(45° + θ_entry)` along the new heading, and `−drop − (s + floor)·sin(45° + θ_entry)` vertically.
+- A floor range of 0–1·s covers only about 0.64·s of run, less than `P`, so some side lengths are unreachable. A floor up to about 1.4·s closes the gap.
+- **Overspin wall:** the slot's back wall is vertical up to a knee, then leans back over the slot (defaults: 20° lean, 1.5·s tall, standoff s + 1 mm from the last valley). The cube's far corner meets it as the cube becomes square above the slot. The wall stops forward spin and deflects the cube down. Ideally the cube would run out of momentum and drop on its own, but that is not mechanically realistic. Tune the wall after printing.
+- Each corner adds about 42 mm of drop (s = 30 mm), so most of the sculpture's height comes from corners, not legs.
 
 Alternatives are listed in [docs/research.md](docs/research.md).
 
@@ -117,7 +121,7 @@ docs/renders/   # committed preview images
 
 1. **M1**: 2D segment solver + renders across a grid of `(L, H)`, with a kinematic interference check *(done)*
 2. **M2**: single straight leg → STL, print test
-3. **M3**: corner chute prototype → print test, measure `θ_entry` and slack
-4. **M4**: three-right-turns-and-drop sculpture
+3. **M3**: corner chute prototype → print test, measure `θ_entry` and slack *(CAD done, print pending)*
+4. **M4**: three-right-turns-and-drop sculpture *(CAD done: `scripts/build_spiral.py`)*
 5. **M5**: general start→end planner
 6. **M6**: dynamic sim + supports/frame
