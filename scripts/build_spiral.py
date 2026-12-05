@@ -16,6 +16,12 @@ SIDES = [160, 110, 110, 150]  # leg 3 passes under leg 0 and drops the cube off 
 LIP = 5.0
 
 
+def spiral(s=C.s):
+    """The sculpture's track; sides and lip scale with the cube, clearances and dims stay in mm."""
+    k = s / C.s
+    return plan((0, 0, 0), (1, 0), ["R", "R", "R"], np.multiply(SIDES, k), replace(C, s=s), lip=LIP * k)
+
+
 def summary(track, m):
     s = track.c.s
     print("leg  N  L(mm)   H(mm)   tilts(°)                       v_exit  v_liftoff (m/s)")
@@ -37,7 +43,7 @@ def main():
     renders, out = ROOT / "docs" / "renders", ROOT / "out"
     renders.mkdir(parents=True, exist_ok=True)
     out.mkdir(exist_ok=True)
-    track = plan((0, 0, 0), (1, 0), ["R", "R", "R"], SIDES, C, lip=LIP)
+    track = spiral()
     m = build(track)
     m.export(out / "spiral.stl")
     summary(track, m)
