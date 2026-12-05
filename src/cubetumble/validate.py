@@ -70,3 +70,25 @@ def valley_penetration(dtheta, s, theta=np.radians(5)):
     """
     pen, _ = check([theta, theta + dtheta, theta + dtheta], s, n_track=2001, n_roll=401, n_pivot=41)
     return pen.max()
+
+
+# Print checks: FDM without support, on the mesh as exported.
+def overhangs(mesh, limit=np.radians(45), tol=np.radians(0.5)):
+    """Mask of faces facing down more than `limit` from vertical, excluding the build-plate face."""
+    lo = mesh.bounds[0, 2]
+    on_plate = np.all(np.abs(mesh.triangles[:, :, 2] - lo) < 1e-6, axis=1)
+    return (-mesh.face_normals[:, 2] > np.sin(limit + tol)) & ~on_plate
+
+
+def islands(mesh, layer=0.1):
+    """(z, area) of every slice region with nothing below it in the previous layer."""
+    from manifold3d import Manifold, Mesh
+    m = Manifold(Mesh(np.ascontiguousarray(mesh.vertices, np.float32), np.ascontiguousarray(mesh.faces, np.uint32)))
+    lo, hi = mesh.bounds[:, 2]
+    out, prev = [], None
+    for z in np.arange(lo + layer / 2, hi, layer):
+        cs = m.slice(z)
+        if prev is not None:
+            out += [(z, a) for part in cs.decompose() if (a := part.area()) > 1e-6 and (part ^ prev).area() < 1e-6]
+        prev = cs
+    return out
