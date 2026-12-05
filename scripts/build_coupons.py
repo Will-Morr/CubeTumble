@@ -146,7 +146,7 @@ def predictions():
             continue
         k = np.argmax(tr.phase == "flight")
         legs_lift = [w for _, e, w in tr.events if e == "lift-off" and w.startswith("leg")]
-        cells.append(f"{tr.t[k]:.3f} s; {tr.speed[k]:.0f} mm/s; leg lift-off {'yes' if legs_lift else 'no'}")
+        cells.append(f"{tr.t[k]:.3f} s, {tr.speed[k]:.0f} mm/s, {'' if legs_lift else 'no '}leg lift-off")
     rows.append(f"| {np.degrees(C.theta_entry):g}° corner | window | " + " | ".join(cells) + " |")
     v_lift = 1e3 * liftoff_speed(0, S)
     return "\n".join(rows) + f"\n\nValley pivot lift-off speed at s = {S:g}: {v_lift:.0f} mm/s × √cosθ."

@@ -18,3 +18,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 ![spiral plan](docs/renders/spiral_plan.png)
 ![spiral elevation](docs/renders/spiral_elevation.png)
 ![corner debug](docs/renders/corner_debug.png)
+
+### Friction test coupons
+
+`uv run python scripts/build_coupons.py` writes `models/coupons/*.stl`; the print and filming protocol, with sim predictions, is in [docs/friction_test.md](docs/friction_test.md).
+
+![coupons](docs/renders/coupons.png)
