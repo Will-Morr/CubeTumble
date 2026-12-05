@@ -41,7 +41,7 @@ Constraint set used everywhere:
 
 Starting defaults from [docs/research.md](docs/research.md) (uncalibrated): `θ_entry` 5° ±3°, `θ` ∈ [2°, 15°], `Δθ` ∈ [−2°, +10°].
 
-**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s for s = 25 mm and 0.455 m/s for s = 30 mm, which limits a 5° leg to about 5 arches. This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt (`μ ≥ tan(45° − θ)` to start from rest), so the cube or track needs a high-μ surface.
+**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s for s = 25 mm and 0.455 m/s for s = 30 mm, which limits a 5° leg to about 5 arches. This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt. Once the cube's acceleration is included, starting from rest in a valley needs `μ ≥ (cosθ − ¼sinθ)/(cosθ + ¼sinθ)`, which is about 0.96 at 5°. This is stricter than the static `tan(45° − θ)`. The 50° chute floor stalls the cube if `μ ≥ tan(45° + θ_entry)` (about 1.19). The usable μ window is therefore narrow, about [0.90, 1.19]. It must be calibrated on a print.
 
 ### 1.3 Segment solver (the foundation)
 
@@ -100,7 +100,11 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 ## 5. Validation
 
 - Kinematic: sweep the cube along the generated 2D profile. Check face/surface interference and contact continuity at every valley.
-- Dynamic (later): rigid-body sim (MuJoCo or PyBullet) to tune `θ_entry`, `Δθ_max`, and minimum slope against printed results.
+- Dynamic: `sim.py` is a reduced model. Rolling and pivoting are 1-DOF Lagrange motions, with friction-cone and lift-off checks and inelastic impacts at corners. `scripts/animate_spiral.py` renders the multi-cube animation and a μ sweep. MuJoCo or PyBullet would only be needed for the slip and flight phases this model doesn't resolve.
+- Known sim findings for the V-slot corner:
+  - The cube lifts off at every tip-off and hits the overspin wall in flight.
+  - A cube can wedge between the last valley's edge and the 20° wall whenever μ ≥ 0.34. **The wall must be redesigned.**
+  - The landing on P slides rather than pivoting cleanly.
 
 ## 6. Package layout
 
