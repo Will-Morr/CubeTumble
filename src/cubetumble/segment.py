@@ -114,6 +114,7 @@ def _setup(N, c, psi):
     ]
     start = c.theta_entry if fixed else psi
     x0 = np.clip(np.linspace(start, 2 * psi - start, N), c.theta_min, c.theta_max)[free]
+    x0 = x0 + np.linspace(-0.02, 0.02, x0.size)  # constant tilts are a stationary point of radial objectives
     return full, free, D, ineq, [(c.theta_min, c.theta_max)] * len(x0), x0
 
 
@@ -195,7 +196,6 @@ def radial_limits(N, psis, c=DEFAULT):
         full, free, D, ineq, bounds, x0 = _setup(N, c, psi)
         if x0.size == 0:
             continue
-        x0 = x0 + np.linspace(-0.02, 0.02, x0.size)  # constant tilts are a stationary point of the min
         u, w = np.array([np.cos(psi), np.sin(psi)]), np.array([-np.sin(psi), np.cos(psi)])
         cs = lambda x: np.array([np.cos(full(x)), np.sin(full(x))])
         dcs = lambda x: np.array([-np.sin(full(x)), np.cos(full(x))])[:, free]
