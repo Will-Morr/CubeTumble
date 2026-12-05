@@ -2,7 +2,7 @@
 
 Procedural generator for kinetic sculptures where a cube rolls ("tumbles") down 3D-printed tracks made of chained catenary arches. Output is 3D geometry only (STL/3MF). No runtime electronics.
 
-Status: **draft for review**. Items marked **[DECISION]** need sign-off.
+Status: decisions marked **[APPROVED]** were signed off on 2026-12-05.
 
 ## 1. Core geometry
 
@@ -54,7 +54,7 @@ A **segment** is one axis-aligned leg of the track. It starts and ends on a vall
 with the constraints above. These are 2 equations in `N` unknowns:
 
 - **Constant slope**: closed form, but only lattice points `(N·P·cos θ, N·P·sin θ)` are reachable.
-- **Slope schedule**: tilts follow a profile family (linear ramp, quarter-ellipse center path, ...). Each family has a few parameters, solved by root-finding. **[DECISION]** I read "segments will likely be elliptical curves" as the *vertical profile of the cube's center path*, discretized into tilted arches. Please confirm.
+- **Slope schedule**: tilts follow a profile family (linear ramp, quarter-ellipse center path, ...). Each family has a few parameters, solved by root-finding. **[APPROVED]** "Elliptical curves" means the *vertical profile of the cube's center path*, discretized into tilted arches.
 - **General**: minimize `Σ(Δθ)²` subject to the endpoint equalities and bounds (SLSQP). Used as a fallback and to build feasibility maps.
 
 For a fixed `N`, the reachable `(L, H)` region is a **thin** band, only 0–3 mm inside radius `N·P` under default constraints (see `docs/renders/feasibility_map.png`). The tilt bounds keep the chain nearly straight, so whole arches alone **cannot** fit arbitrary `(L, H)`. Bands start to overlap only at about N ≈ 30 or more.
@@ -70,9 +70,9 @@ The corner module exposes:
 - a fixed 3D offset from the incoming end valley to the outgoing start valley, plus
 - a **slack range** (chute length and drop adjustable within limits).
 
-Corner slack is **required**, not optional (see §1.3). Each corner must provide at least `P ≈ 0.88·s` of adjustable run along the incoming or outgoing leg, plus some vertical range.
+**[APPROVED]** Corner slack is **required**, not optional (see §1.3). Each corner must provide at least `P ≈ 0.88·s` of adjustable run along the incoming or outgoing leg, plus some vertical range.
 
-**[DECISION]** The first prototype is a **drop into a matched V-slot**:
+**[APPROVED]** The first prototype is a **drop into a matched V-slot**:
 - The cube falls into a slot (width s + 1–2 mm), where a back wall kills its old momentum.
 - It lands on a floor inclined at `45° + θ_entry`. That floor and the first arch form a 90° V, so the cube restarts from rest in the valley state.
 - Slack comes from drop height (about 0.3–1.5·s) and floor length.
@@ -90,7 +90,7 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 ## 4. 3D geometry and export
 
 - Sweep each leg's 2D profile laterally to the track width, add side walls/rails and a base, and union with corner chutes.
-- Export STL/3MF. Candidate libs: `trimesh` + `manifold3d` for robust booleans. **[DECISION]** These are new deps.
+- Export STL/3MF. Libraries: `trimesh` + `manifold3d` for robust booleans. **[APPROVED]**
 - Later: generated support columns/frame, splitting into printable parts with alignment keys.
 
 ## 5. Validation
