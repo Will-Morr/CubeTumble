@@ -39,6 +39,10 @@ Constraint set used everywhere:
 | `θ_min, θ_max` | absolute tilt bounds |
 | `slopes` | allowed discrete slope set for path planning |
 
+Starting defaults from [docs/research.md](docs/research.md) (uncalibrated): `θ_entry` 5° ±3°, `θ` ∈ [2°, 15°], `Δθ` ∈ [−2°, +10°].
+
+**Speed is the binding constraint, not geometry.** The catenary road has no impact losses, so the cube accelerates on every tilted leg (`Δ(v²) = 1.5·g·P·sinθ` per arch). It lifts off at about 0.42 m/s (s = 25 mm). This limits leg length at a given tilt, so the solver must also cap the arches per leg. Corners act as speed resets. Friction at valleys sets the minimum tilt (`μ ≥ tan(45° − θ)` to start from rest), so the cube or track needs a high-μ surface.
+
 ### 1.3 Segment solver (the foundation)
 
 A **segment** is one axis-aligned leg of the track. It starts and ends on a valley and holds only whole arches. Given horizontal run `L` and drop `H`, find `N` and tilts `θ_1..θ_N` such that
@@ -66,7 +70,12 @@ The corner module exposes:
 
 The slack absorbs residual error, so segments don't need to hit arbitrary lengths exactly.
 
-**[DECISION]** Chute design is open: a plain inclined plane, a curved funnel, or a catch-wall that converts momentum. Needs printed experiments. A research pass is collecting options.
+**[DECISION]** The first prototype is a **drop into a matched V-slot**:
+- The cube falls into a slot (width s + 1–2 mm), where a back wall kills its old momentum.
+- It lands on a floor inclined at `45° + θ_entry`. That floor and the first arch form a 90° V, so the cube restarts from rest in the valley state.
+- Slack comes from drop height (about 0.3–1.5·s) and floor length.
+
+Alternatives are listed in [docs/research.md](docs/research.md).
 
 ## 3. Path planning
 
