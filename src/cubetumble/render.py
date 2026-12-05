@@ -125,3 +125,167 @@ def pivots(path, c=DEFAULT):
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
+
+
+def draw_mesh(ax, m, color=TRACK, max_edge=4.0):
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    m = m.subdivide_to_size(max_edge)  # matplotlib depth-sorts whole triangles; long slivers sort wrong
+    light = np.array([-0.4, -0.6, 0.7]) / np.linalg.norm([-0.4, -0.6, 0.7])
+    shade = 0.35 + 0.65 * np.clip(m.face_normals @ light, 0, 1)
+    rgb = np.array(matplotlib.colors.to_rgb(color))
+    ax.add_collection3d(Poly3DCollection(m.triangles, facecolors=shade[:, None] * rgb, lw=0))
+    lo, hi = m.bounds
+    mid, r = (lo + hi) / 2, (hi - lo).max() / 2
+    ax.set(xlim=(mid[0] - r, mid[0] + r), ylim=(mid[1] - r, mid[1] + r), zlim=(mid[2] - r, mid[2] + r),
+           xlabel="x (mm)", ylabel="y (mm)", zlabel="z (mm)")
+    ax.set_box_aspect((1, 1, 1))
+    ax.xaxis.pane.fill = ax.yaxis.pane.fill = ax.zaxis.pane.fill = False
+
+
+def spiral_3d(m, path, title):
+    fig = plt.figure(figsize=(10, 10))
+    ax = fig.add_subplot(projection="3d")
+    draw_mesh(ax, m)
+    ax.view_init(elev=28, azim=-60)
+    ax.set_title(title, fontsize=10)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def spiral_plan(track, path):
+    from cubetumble.path import boxes, crossings
+    s = track.c.s
+    bs = sorted(boxes(track), key=lambda b: b[6])  # draw higher parts on top
+    z = np.array([b[6] for b in bs])
+    norm, cmap = matplotlib.colors.Normalize(z.min(), z.max()), plt.get_cmap("viridis")
+    fig, ax = plt.subplots(figsize=(10, 10))
+    for b in bs:
+        ax.add_patch(plt.Rectangle((b[1], b[3]), b[2] - b[1], b[4] - b[3], color=cmap(norm(b[6])),
+                                   alpha=0.55 if b[0] % 2 else 0.9, lw=0))
+    for k, leg in enumerate(track.legs):
+        v = leg.valleys(s)
+        ax.plot(*v[:, :2].T, "o-", color=ACCENT if k else CUBE, ms=3, lw=1)
+        mid = v[len(v) // 2]
+        ax.annotate(f"leg {k}: N={leg.seg.N}\nz {v[0, 2]:.0f} → {v[-1, 2]:.0f}", mid[:2], fontsize=8,
+                    xytext=(6, 6), textcoords="offset points", color="white")
+    start = track.corners[0].end + np.r_[(s / 2 + track.chute.clearance) * track.corners[0].h_in, 0]
+    ax.plot(*start[:2], "*", color=BAD, ms=14, label="start (drop cube here)")
+    v = track.legs[-1].valleys(s)
+    ax.annotate("", v[-1, :2] + 0.8 * s * track.legs[-1].heading, v[-1, :2],
+                arrowprops=dict(arrowstyle="->", color=BAD, lw=2))
+    ax.plot([], [], color=BAD, lw=2, label="drop-off")
+    name = lambda i: f"leg {i // 2}" if i % 2 else f"chute {i // 2}"
+    for hi, lo, gap in crossings(track):
+        ax.plot([], [], " ", label=f"{name(hi)} over {name(lo)}: {gap:.0f} mm vertical gap")
+    fig.colorbar(matplotlib.cm.ScalarMappable(norm, cmap), ax=ax, shrink=0.7, label="surface z (mm)")
+    ax.set(aspect="equal", xlabel="x (mm)", ylabel="y (mm)",
+           title="Plan view: footprints colored by height (chutes opaque, legs per arch)")
+    ax.autoscale()
+    ax.legend(loc="upper right", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def spiral_elevation(track, path):
+    """Legs unrolled end to end; each corner is drawn in the outgoing plane (u = 0 at the incoming end)."""
+    from cubetumble.corner import landing
+    from cubetumble.path import exit_speed
+    s, th, cl = track.c.s, track.c.theta_entry, track.chute.clearance
+    fig, ax = plt.subplots(figsize=(18, 6))
+    x0 = 0.0
+    for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
+        p, v0 = landing(cor.drop, cor.floor, s, th)
+        zN = cor.end[2]
+        x0 += v0[0]
+        floor_u = np.array([-(s / 2 + cl), v0[0]])
+        floor_z = zN + v0[1] + (v0[0] - floor_u) * np.tan(np.pi / 4 + th)
+        ax.plot(x0 - v0[0] + floor_u, floor_z, color=ACCENT, lw=2, label="chute floor" if k == 0 else None)
+        ax.plot(x0 - v0[0] + p[0], zN + p[1], "v", color=BAD, ms=6, label="landing corner P" if k == 0 else None)
+        ax.axvline(x0 - v0[0], color=TRACK, lw=0.6, ls=":")
+        tr = chain(leg.seg.tilts, s) + [x0, leg.start[2]]
+        ax.fill_between(tr[:, 0], tr[:, 1], tr[:, 1] - 4, color=TRACK, alpha=0.4, lw=0)
+        ax.plot(*tr.T, color=TRACK, lw=1)
+        ax.plot(*(valleys(leg.seg.tilts, s) + [x0, leg.start[2]]).T, "o", color=CUBE, ms=2.5)
+        tilts = "/".join(f"{t:.1f}" for t in np.degrees(leg.seg.tilts))
+        ax.text(tr[len(tr) // 2, 0], tr[:, 1].max() + 0.4 * s,
+                f"leg {k}: N={leg.seg.N}\nθ° {tilts}\nv_exit {exit_speed(leg.seg.tilts, s):.2f} m/s",
+                fontsize=7, ha="center")
+        x0 += leg.seg.L
+    ax.set(aspect="equal", xlabel="unrolled distance along the cube's path (mm)", ylabel="z (mm)",
+           title="Side elevation, legs unrolled; dotted lines are the 90° folds at each chute "
+                 "(start chute first)")
+    ax.legend(loc="upper right", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def corner_debug(track, m, path, k=1):
+    """Corner k: tip-off and overspin wall (incoming plane), landing and V (outgoing plane), and 3D."""
+    from cubetumble.corner import back_wall, floor_angle, landing
+    c, ch, d = track.c, track.chute, track.dims
+    s, a, cl, th = c.s, c.s / 2, ch.clearance, c.theta_entry
+    cor, leg_in, leg_out = track.corners[k], track.legs[k - 1], track.legs[k]
+    p, v0 = landing(cor.drop, cor.floor, s, th)
+    zb = v0[1] - d.base
+    fig = plt.figure(figsize=(18, 6.5))
+    ax0, ax1 = fig.add_subplot(1, 3, 1), fig.add_subplot(1, 3, 2)
+
+    # Incoming plane, v_N at the origin.
+    tilts = leg_in.seg.tilts[-2:]
+    v = valleys(tilts, s)
+    tr = chain(tilts, s) - v[-1]
+    ax0.fill_between(tr[:, 0], tr[:, 1], tr[:, 1].min() - d.base, color=TRACK, alpha=0.3, lw=0)
+    ax0.plot(*tr.T, color=TRACK, lw=1.2)
+    c_end, ang_end = poses(tilts, s, n_roll=5, n_pivot=2)
+    c_end, ang_end = c_end[-1] - v[-1], ang_end[-1]
+    for i, dl in enumerate(np.linspace(0, -(np.pi / 4 - tilts[-1]), 6)):
+        draw_cube(ax0, rot(dl) @ c_end, ang_end + dl, s, color=CUBE, lw=1.6 if i == 5 else 0.7,
+                  alpha=1 if i == 5 else 0.5)
+    draw_cube(ax0, (a, -cor.drop + a), 0, s, color=CUBE, lw=0.7, ls="--")
+    ax0.fill([-d.wall, 0, 0, -d.wall], [zb, zb, 0, 0], color=TRACK, alpha=0.6, lw=0)
+    (w, knee), (xt, zt) = back_wall(s, ch)
+    ax0.fill([w, w + d.wall, w + d.wall, xt, w], [zb, zb, zt, zt, knee], color=ACCENT, alpha=0.7, lw=0,
+             label=f"overspin wall: {np.degrees(ch.wall_angle):.0f}° lean, {ch.wall_height:g}·s tall")
+    n = -np.array([np.cos(ch.wall_angle), np.sin(ch.wall_angle)])
+    ax0.annotate("", (s, s) + 8 * n, (s, s), arrowprops=dict(arrowstyle="->", color=BAD, lw=1.5))
+    ax0.plot(s, s, "o", color=BAD, ms=5, label="far corner meets wall when square (normal: back + down)")
+    ax0.axhline(-cor.drop, color=BAD, lw=0.8, ls=":", label=f"landing level, drop {cor.drop:.1f} mm")
+    ax0.set(aspect="equal", xlim=(-1.6 * s, 2 * s), ylim=(zb - 0.3 * s, 1.8 * s), xlabel="x' along old heading",
+            title="Incoming plane: pivot about v_N until square, overspin wall above the slot")
+    ax0.legend(loc="lower left", fontsize=7)
+
+    # Outgoing plane, u = 0 at the incoming centerline, z = 0 at v_N.
+    phi = floor_angle(th)
+    tr = chain(leg_out.seg.tilts[:2], s) + v0
+    ax1.fill_between(tr[:, 0], tr[:, 1], zb, color=TRACK, alpha=0.3, lw=0)
+    ax1.plot(*tr.T, color=TRACK, lw=1.2)
+    fu = np.array([-(a + cl), v0[0]])
+    fz = v0[1] + (v0[0] - fu) * np.tan(phi)
+    ax1.fill([fu[0], fu[1], fu[1], fu[0]], [fz[0], fz[1], zb, zb], color=ACCENT, alpha=0.5, lw=0,
+             label=f"floor at 45°+θ_entry = {np.degrees(phi):.0f}°, slide {cor.floor:.1f} mm")
+    e = -(a + cl)
+    ax1.fill([e - d.wall, e, e, e - d.wall], [zb, zb, d.wall_h * s, d.wall_h * s], color=TRACK, alpha=0.6, lw=0)
+    draw_cube(ax1, (0, a), 0, s, color=CUBE, lw=0.7, ls="--")
+    for i, dl in enumerate(np.linspace(0, -phi, 5)):
+        draw_cube(ax1, p + rot(dl) @ [a, a], dl, s, color=CUBE, lw=0.7, alpha=0.5)
+    draw_cube(ax1, v0 + rot(-th) @ [0, a * np.sqrt(2)], -phi, s, color=CUBE, lw=1.6)
+    ax1.plot(*p, "v", color=BAD, ms=7, label="landing corner P (cube pivots here)")
+    ax1.plot(*v0, "o", color=BAD, ms=6, label="V0: 90° V, valley state")
+    ax1.set(aspect="equal", xlim=(-1.6 * s, 2.6 * s), ylim=(zb - 0.3 * s, 1.3 * s), xlabel="u along new heading",
+            title="Outgoing plane: drop, pivot about P onto the floor, slide into the V")
+    ax1.legend(loc="upper right", fontsize=7)
+    for ax in (ax0, ax1):
+        ax.set_ylabel("z rel. v_N (mm)")
+
+    ax2 = fig.add_subplot(1, 3, 3, projection="3d")
+    draw_mesh(ax2, m)
+    ax2.view_init(elev=25, azim=-120)
+    ax2.set_title("Mesh: incoming leg end, chute, outgoing leg start", fontsize=9)
+    fig.suptitle(f"Single V-slot corner, s={s:g} mm, clearance {cl:g} mm/side; solid cubes are key poses, "
+                 f"dashed = square cube in free fall", x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)

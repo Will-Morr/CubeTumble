@@ -9,3 +9,12 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 ![segment gallery](docs/renders/segment_gallery.png)
 ![feasibility](docs/renders/feasibility_map.png)
 ![valley pivots](docs/renders/valley_pivots.png)
+
+### Three right turns, then drop off (M4)
+
+`uv run python scripts/build_spiral.py` writes `out/spiral.stl` and these renders.
+
+![spiral 3D](docs/renders/spiral_3d.png)
+![spiral plan](docs/renders/spiral_plan.png)
+![spiral elevation](docs/renders/spiral_elevation.png)
+![corner debug](docs/renders/corner_debug.png)
