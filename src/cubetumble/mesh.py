@@ -109,25 +109,28 @@ def corner_solid(cor, track, z_floor, theta_N):
     return _world(floor + end_wall + near + back, origin, cor.h_out)
 
 
-def floor_z(track):
+def floor_z(*tracks):
     """Top of the base plate."""
-    return np.array(boxes(track))[:, 5].min() - track.dims.base - track.dims.plinth * track.c.s
+    d, s = tracks[0].dims, tracks[0].c.s
+    return np.vstack([boxes(t) for t in tracks])[:, 5].min() - d.base - d.plinth * s
 
 
-def build(track):
+def build(*tracks):
     """One print: every part solid down to the base plate; tunnels carved where a part passes over a leg."""
-    zf, n = floor_z(track), len(track.legs)
-    lips = [track.lip if k == n - 1 else 0.0 for k in range(n)]
+    zf = floor_z(*tracks)
+    lip = lambda tr, k: tr.lip if k == len(tr.legs) - 1 else 0.0
     parts = {}
-    for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
-        th_in = track.legs[k - 1].seg.tilts[-1] if k else track.c.theta_entry
-        parts[2 * k] = corner_solid(cor, track, zf, th_in)
-        parts[2 * k + 1] = leg_solid(leg, track, zf, lips[k])
-    for hi, lo, _ in crossings(track):
-        k = lo // 2
-        parts[hi] = parts[hi] - (tunnel(track.legs[k], track, lips[k]) - parts[lo])
-    b, m = np.array(boxes(track)), 0.5 * track.c.s
-    plate = _box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m, zf - track.dims.plate, zf)
+    for t, track in enumerate(tracks):
+        for k, (cor, leg) in enumerate(zip(track.corners, track.legs)):
+            th_in = track.legs[k - 1].seg.tilts[-1] if k else track.c.theta_entry
+            parts[t, 2 * k] = corner_solid(cor, track, zf, th_in)
+            parts[t, 2 * k + 1] = leg_solid(leg, track, zf, lip(track, k))
+    for hi, lo, _ in crossings(*tracks):
+        tr, k = tracks[lo[0]], lo[1] // 2
+        parts[hi] = parts[hi] - (tunnel(tr.legs[k], tr, lip(tr, k)) - parts[lo])
+    b, m = np.vstack([boxes(t) for t in tracks]), 0.5 * tracks[0].c.s
+    plate = _box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m,
+                 zf - tracks[0].dims.plate, zf)
     # Snap so faces that meet are exactly coplanar; float round-off otherwise leaves sliver seams.
     solids = [p.warp_batch(lambda v: np.round(v, 6)) for p in [*parts.values(), plate]]
     mesh = Manifold.batch_boolean(solids, OpType.Add).to_mesh64()

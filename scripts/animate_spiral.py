@@ -56,8 +56,9 @@ def cube_polys(traj, tau, a):
     return (c + (a * SIGNS) @ traj.rot[i].T)[FACES]
 
 
-def animate(track, traj, p, mp4, gif):
-    beds, walls = track_polys(track)
+def animate(tracks, trajs, p, mp4, gif):
+    """A cube released at every track's start each INTERVAL s, colored per track."""
+    beds, walls = (np.concatenate(x) for x in zip(*map(track_polys, tracks)))
     static = np.concatenate([beds, walls])
     static_rgba = np.concatenate([shade(beds, render.TRACK), shade(walls, render.ACCENT, 0.45)])
     fig = plt.figure(figsize=(8, 8))
@@ -73,18 +74,17 @@ def animate(track, traj, p, mp4, gif):
     ax.xaxis.pane.fill = ax.yaxis.pane.fill = ax.zaxis.pane.fill = False
     fig.subplots_adjust(left=0, right=1, bottom=0.02, top=0.96)
     title = ax.set_title("", fontsize=9)
-    T = traj.t[-1]
-    duration = T + 3 * INTERVAL
+    duration = max(tr.t[-1] for tr in trajs) + 3 * INTERVAL
     spawns = np.arange(0, duration, INTERVAL)
     writer = FFMpegWriter(fps=FPS, bitrate=2400)
+    s, per = tracks[0].c.s, " per start" if len(tracks) > 1 else ""
     with writer.saving(fig, mp4, dpi=100):
         for now in np.arange(0, duration, 1 / FPS):
-            ages = now - spawns[(spawns <= now) & (now - spawns <= T)]
-            cubes = [cube_polys(traj, age, track.c.s / 2) for age in ages]
-            polys = np.concatenate([static, *cubes])
-            coll.set_verts(polys)
-            coll.set_facecolor(np.concatenate([static_rgba, *(shade(q, render.CUBE) for q in cubes)]))
-            title.set_text(f"t = {now:4.1f} s   one cube every {INTERVAL:g} s   s = {track.c.s:g} mm   "
+            cubes = [(cube_polys(traj, now - t0, s / 2), render.PATHS[k % len(render.PATHS)])
+                     for k, traj in enumerate(trajs) for t0 in spawns if 0 <= now - t0 <= traj.t[-1]]
+            coll.set_verts(np.concatenate([static, *(q for q, _ in cubes)]))
+            coll.set_facecolor(np.concatenate([static_rgba, *(shade(q, col) for q, col in cubes)]))
+            title.set_text(f"t = {now:4.1f} s   one cube every {INTERVAL:g} s{per}   s = {s:g} mm   "
                            f"μs = {p.mu_s:g}, μk = {p.mu_k:g}, e = {p.e:g}")
             writer.grab_frame()
     plt.close(fig)
@@ -166,7 +166,7 @@ def main():
     print("\n".join(lines))
     (renders / "mu_sweep.txt").write_text("\n".join(lines) + "\n")
     plot_trajectory(track, traj, p, renders / "sim_trajectory.png")
-    animate(track, traj, p, renders / "sim_spiral.mp4", renders / "sim_spiral.gif")
+    animate([track], [traj], p, renders / "sim_spiral.mp4", renders / "sim_spiral.gif")
     for n in ("sim_trajectory.png", "sim_spiral.mp4", "sim_spiral.gif", "mu_sweep.txt"):
         print(renders / n, f"{(renders / n).stat().st_size / 1e6:.2f} MB")
 

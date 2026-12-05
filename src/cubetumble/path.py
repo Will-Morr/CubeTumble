@@ -140,7 +140,7 @@ def plan(start, heading, turns, sides, c=DEFAULT, chute=Chute(), dims=Dims(), dr
             end, h_in, h = legs[-1].valleys(s)[-1], h, turn(h, turns[k])
     track = Track(c, chute, dims, corners, legs, lip)
     need = tunnel_height(track) + dims.roof
-    bad = [(i, j, g) for i, j, g in crossings(track) if g < need or j % 2 == 0]
+    bad = [(i[1], j[1], g) for i, j, g in crossings(track) if g < need or j[1] % 2 == 0]
     if bad:
         raise ValueError(f"self-intersection: (part, part, gap mm) {bad}, need gap >= {need:.1f} "
                          f"and only legs (odd parts) below others")
@@ -176,13 +176,28 @@ def _xy_box(pts, hw):
     return p[:, 0].min() - hw, p[:, 0].max() + hw, p[:, 1].min() - hw, p[:, 1].max() + hw
 
 
-def crossings(track):
-    """(upper part, lower part, vertical gap) for every plan-view overlap of non-neighboring parts."""
-    gaps, bs = {}, boxes(track)
+def crossings(*tracks):
+    """(upper part, lower part, vertical gap) for every plan-view overlap of non-neighboring parts.
+
+    Parts are (track index, part); parts of different tracks are never neighbors.
+    """
+    gaps, bs = {}, [((t, b[0]), *b[1:]) for t, tr in enumerate(tracks) for b in boxes(tr)]
     for p in bs:
         for q in bs:
-            if q[0] - p[0] > 2 and p[1] < q[2] and q[1] < p[2] and p[3] < q[4] and q[3] < p[4]:
+            far = p[0][0] < q[0][0] or p[0][0] == q[0][0] and q[0][1] - p[0][1] > 2
+            if far and p[1] < q[2] and q[1] < p[2] and p[3] < q[4] and q[3] < p[4]:
                 hi, lo = (p, q) if p[5] > q[5] else (q, p)
                 key = (hi[0], lo[0])
                 gaps[key] = min(gaps.get(key, np.inf), hi[5] - lo[6])
     return [(*k, g) for k, g in gaps.items()]
+
+
+def fall_zone(track, z_floor):
+    """Plan box [x0, x1, y0, y1] the dropped cube falls through: past the lip, at up to lift-off speed,
+    down to z_floor, plus the tumbling cube's half-diagonal."""
+    s, leg = track.c.s, track.legs[-1]
+    v, h = leg.valleys(s)[-1], up(leg.heading)
+    t = np.sqrt(2 * (v[2] - z_floor) / (G * 1e3))
+    reach = track.lip + 1e3 * liftoff_speed(leg.seg.tilts[-1], s) * t + s / np.sqrt(2)
+    w = (s / 2 + track.chute.clearance) * up(turn(leg.heading, "L"))
+    return _xy_box([v + d * h + sign * w for d in (track.lip, reach) for sign in (-1, 1)], 0)

@@ -12,6 +12,7 @@ from cubetumble.validate import check, poses, square, valley_penetration
 
 plt.style.use("dark_background")
 TRACK, CUBE, ACCENT, BAD = "#9aa4b1", "#4cc9f0", "#f4a261", "#ef476f"
+PATHS = [CUBE, "#06d6a0", "#ffd166", "#c77dff", BAD]  # one color per track
 
 
 def draw_cube(ax, center, angle, s, **kw):
@@ -128,13 +129,13 @@ def pivots(path, c=DEFAULT):
 
 
 def draw_mesh(ax, m, color=TRACK, max_edge=4.0, highlight=None):
-    """highlight: face mask drawn in BAD."""
+    """color: one color, or (n_faces, 3) RGB; highlight: face mask drawn in BAD."""
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     # matplotlib depth-sorts whole triangles; long slivers sort wrong
     m, idx = m.subdivide_to_size(max_edge, return_index=True)
     light = np.array([-0.4, -0.6, 0.7]) / np.linalg.norm([-0.4, -0.6, 0.7])
     shade = 0.35 + 0.65 * np.clip(m.face_normals @ light, 0, 1)
-    rgb = np.tile(matplotlib.colors.to_rgb(color), (len(m.faces), 1))
+    rgb = np.tile(matplotlib.colors.to_rgb(color), (len(m.faces), 1)) if isinstance(color, str) else color[idx]
     if highlight is not None:
         rgb[highlight[idx]] = matplotlib.colors.to_rgb(BAD)
     ax.add_collection3d(Poly3DCollection(m.triangles, facecolors=shade[:, None] * rgb, lw=0))
@@ -146,12 +147,13 @@ def draw_mesh(ax, m, color=TRACK, max_edge=4.0, highlight=None):
     ax.xaxis.pane.fill = ax.yaxis.pane.fill = ax.zaxis.pane.fill = False
 
 
-def spiral_3d(m, path, title):
-    fig = plt.figure(figsize=(10, 10))
-    ax = fig.add_subplot(projection="3d")
-    draw_mesh(ax, m)
-    ax.view_init(elev=28, azim=-60)
-    ax.set_title(title, fontsize=10)
+def spiral_3d(m, path, title, color=TRACK, azims=(-60,)):
+    fig = plt.figure(figsize=(10 * len(azims), 10))
+    for i, azim in enumerate(azims):
+        ax = fig.add_subplot(1, len(azims), i + 1, projection="3d")
+        draw_mesh(ax, m, color)
+        ax.view_init(elev=28, azim=azim)
+    fig.suptitle(title, fontsize=10)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -170,36 +172,60 @@ def overhang_views(m, bad, path, title):
     plt.close(fig)
 
 
-def spiral_plan(track, path):
-    from cubetumble.path import boxes, crossings
-    s = track.c.s
-    bs = sorted(boxes(track), key=lambda b: b[6])  # draw higher parts on top
+def path_colors(tracks, m):
+    """(n_faces, 3) RGB: each face takes its track's color from the lowest-topped part box above it
+    (side-wall tops included); base plate faces stay TRACK."""
+    from cubetumble.path import boxes
+    b = np.array([(t, *bx) for t, tr in enumerate(tracks) for bx in boxes(tr)])
+    c = m.triangles_center
+    eps, margin = 1e-3, tracks[0].dims.wall_h * tracks[0].c.s + 1
+    inside = ((c[:, None, 0] > b[:, 2] - eps) & (c[:, None, 0] < b[:, 3] + eps)
+              & (c[:, None, 1] > b[:, 4] - eps) & (c[:, None, 1] < b[:, 5] + eps))
+    top = np.where(inside & (b[:, 7] + margin >= c[:, None, 2]), b[:, 7], np.inf)
+    own = np.where(np.isfinite(top).any(1), top.argmin(1), np.where(inside, b[:, 7], -np.inf).argmax(1))
+    rgb = np.array([matplotlib.colors.to_rgb(PATHS[int(t) % len(PATHS)]) for t in b[own, 0]])
+    rgb[~inside.any(1) | (c[:, 2] < m.bounds[0, 2] + tracks[0].dims.plate + eps)] = matplotlib.colors.to_rgb(TRACK)
+    return rgb
+
+
+def spiral_plan(tracks, path):
+    """Plan view of one or more tracks sharing a plate; part ids are (track, part)."""
+    from cubetumble.mesh import floor_z
+    from cubetumble.path import boxes, crossings, fall_zone
+    s, many = tracks[0].c.s, len(tracks) > 1
+    bs = sorted([b for tr in tracks for b in boxes(tr)], key=lambda b: b[6])  # draw higher parts on top
     z = np.array([b[6] for b in bs])
     norm, cmap = matplotlib.colors.Normalize(z.min(), z.max()), plt.get_cmap("viridis")
     fig, ax = plt.subplots(figsize=(10, 10))
     for b in bs:
         ax.add_patch(plt.Rectangle((b[1], b[3]), b[2] - b[1], b[4] - b[3], color=cmap(norm(b[6])),
                                    alpha=0.55 if b[0] % 2 else 0.9, lw=0))
-    for k, leg in enumerate(track.legs):
-        v = leg.valleys(s)
-        ax.plot(*v[:, :2].T, "o-", color=ACCENT if k else CUBE, ms=3, lw=1)
-        mid = v[len(v) // 2]
-        ax.annotate(f"leg {k}: N={leg.seg.N}\nz {v[0, 2]:.0f} → {v[-1, 2]:.0f}", mid[:2], fontsize=8,
-                    xytext=(6, 6), textcoords="offset points", color="white")
-    start = track.corners[0].end + np.r_[track.chute.mid(s) * track.corners[0].h_in, 0]
-    ax.plot(*start[:2], "*", color=BAD, ms=14, label="start (drop cube here)")
-    v = track.legs[-1].valleys(s)
-    ax.annotate("", v[-1, :2] + 0.8 * s * track.legs[-1].heading, v[-1, :2],
-                arrowprops=dict(arrowstyle="->", color=BAD, lw=2))
-    ax.plot([], [], color=BAD, lw=2, label="drop-off")
-    name = lambda i: f"leg {i // 2}" if i % 2 else f"chute {i // 2}"
-    for hi, lo, gap in crossings(track):
+    zf = floor_z(*tracks)
+    for t, track in enumerate(tracks):
+        col, tag = (PATHS[t % len(PATHS)], f"path {t} ") if many else (None, "")
+        for k, leg in enumerate(track.legs):
+            v = leg.valleys(s)
+            ax.plot(*v[:, :2].T, "o-", color=col or (ACCENT if k else CUBE), ms=3, lw=1.5 if many else 1)
+            mid = v[len(v) // 2]
+            ax.annotate(f"{tag}leg {k}: N={leg.seg.N}\nz {v[0, 2]:.0f} → {v[-1, 2]:.0f}", mid[:2], fontsize=7,
+                        xytext=(6, 6), textcoords="offset points", color=col or "white")
+        start = track.corners[0].end + np.r_[track.chute.mid(s) * track.corners[0].h_in, 0]
+        ax.plot(*start[:2], "*", color=col or BAD, ms=14, mec="white" if many else None,
+                label=f"{tag}start (drop cube here)")
+        v = track.legs[-1].valleys(s)
+        ax.annotate("", v[-1, :2] + 0.8 * s * track.legs[-1].heading, v[-1, :2],
+                    arrowprops=dict(arrowstyle="->", color=col or BAD, lw=2))
+        x0, x1, y0, y1 = fall_zone(track, zf)
+        ax.add_patch(plt.Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=col or BAD, ls="--", lw=1))
+    ax.plot([], [], color=BAD, lw=2, label="drop-off; dashed: fall zone to the plate")
+    name = lambda p: f"{'path %d ' % p[0] if many else ''}{'leg' if p[1] % 2 else 'chute'} {p[1] // 2}"
+    for hi, lo, gap in crossings(*tracks):
         ax.plot([], [], " ", label=f"{name(hi)} over {name(lo)}: {gap:.0f} mm vertical gap")
     fig.colorbar(matplotlib.cm.ScalarMappable(norm, cmap), ax=ax, shrink=0.7, label="surface z (mm)")
     ax.set(aspect="equal", xlabel="x (mm)", ylabel="y (mm)",
            title="Plan view: footprints colored by height (chutes opaque, legs per arch)")
     ax.autoscale()
-    ax.legend(loc="upper right", fontsize=8)
+    ax.legend(loc="upper right", fontsize=7)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)

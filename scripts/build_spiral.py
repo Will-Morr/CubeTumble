@@ -70,7 +70,7 @@ def main():
     bad, isl = printability(m)
     s = track.c.s
     render.spiral_3d(m, renders / "spiral_3d.png", f"Three right turns, then drop off (s = {s:g} mm): one print, no supports")
-    render.spiral_plan(track, renders / "spiral_plan.png")
+    render.spiral_plan([track], renders / "spiral_plan.png")
     render.spiral_elevation(track, renders / "spiral_elevation.png")
     render.overhang_views(m, bad, renders / "overhangs.png",
                           f"Faces steeper than 45° from vertical in red: {m.area_faces[bad].sum():.2f} mm²; "

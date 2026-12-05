@@ -104,7 +104,7 @@ def test_spiral_closes_exactly(spiral):
 
 def test_last_leg_tunnels_under_first(spiral):
     cs = crossings(spiral)
-    assert {lo for _, lo, _ in cs} == {7} and 1 in {hi for hi, _, _ in cs}
+    assert {lo for _, lo, _ in cs} == {(0, 7)} and (0, 1) in {hi for hi, _, _ in cs}
     assert all(g >= tunnel_height(spiral) + spiral.dims.roof for *_, g in cs)
     # The cube leaves the lip beyond leg 0's outer wall, so it does not fly into leg 0's tower.
     tip = spiral.legs[-1].valleys(S)[-1, 1] + spiral.lip
