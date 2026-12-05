@@ -26,8 +26,8 @@ Rolling without slipping is kinematic, so rotating an arch together with the cub
 
 When consecutive arches have different tilts `θ_i → θ_{i+1}`, the valley angle changes by `Δθ`:
 
-- **Steepening** (`Δθ > 0`): the valley opens wider than 90°. The cube pivots on its corner through `Δθ` before the next face lands. This is fine up to some `Δθ_max` (impact/bounce limit, set by experiment).
-- **Flattening** (`Δθ < 0`): the valley narrows below 90°, so the cube's faces would hit both walls. This is expected to be infeasible beyond a small tolerance. It must be confirmed numerically (see M1).
+- **Steepening** (`Δθ > 0`): the valley opens wider than 90°. The cube pivots on its corner through `Δθ`, and its center traces an arc of radius `a√2`. There is no geometric impact (verified in M1), so `Δθ_max` is a dynamic (lift-off) limit.
+- **Flattening** (`Δθ < 0`): ideal motion would make the cube rotate backward by `|Δθ|`. In practice it hits the next arch early and loses speed. Geometric overlap is small, about `(s/2)·Δθ²` (0.018 mm at −2°), so mild flattening (≥ −2°) is tolerated.
 
 Constraint set used everywhere:
 
@@ -57,7 +57,9 @@ with the constraints above. These are 2 equations in `N` unknowns:
 - **Slope schedule**: tilts follow a profile family (linear ramp, quarter-ellipse center path, ...). Each family has a few parameters, solved by root-finding. **[DECISION]** I read "segments will likely be elliptical curves" as the *vertical profile of the cube's center path*, discretized into tilted arches. Please confirm.
 - **General**: minimize `Σ(Δθ)²` subject to the endpoint equalities and bounds (SLSQP). Used as a fallback and to build feasibility maps.
 
-For a fixed `N`, the reachable `(L, H)` region is an annulus-like band. Taking the union over `N` gives the feasibility map, which the path planner consumes.
+For a fixed `N`, the reachable `(L, H)` region is a **thin** band, only 0–3 mm inside radius `N·P` under default constraints (see `docs/renders/feasibility_map.png`). The tilt bounds keep the chain nearly straight, so whole arches alone **cannot** fit arbitrary `(L, H)`. Bands start to overlap only at about N ≈ 30 or more.
+
+**Consequence:** each leg is solved to the nearest band, and the residual, up to one pitch `P` along the leg, must come from corner slack. Corners are therefore part of the geometry fit, not just a turn.
 
 ## 2. Corners
 
@@ -68,7 +70,7 @@ The corner module exposes:
 - a fixed 3D offset from the incoming end valley to the outgoing start valley, plus
 - a **slack range** (chute length and drop adjustable within limits).
 
-The slack absorbs residual error, so segments don't need to hit arbitrary lengths exactly.
+Corner slack is **required**, not optional (see §1.3). Each corner must provide at least `P ≈ 0.88·s` of adjustable run along the incoming or outgoing leg, plus some vertical range.
 
 **[DECISION]** The first prototype is a **drop into a matched V-slot**:
 - The cube falls into a slot (width s + 1–2 mm), where a back wall kills its old momentum.
@@ -113,7 +115,7 @@ docs/renders/   # committed preview images
 
 ## 7. Milestones
 
-1. **M1**: 2D segment solver + renders across a grid of `(L, H)`, with a kinematic interference check *(in progress)*
+1. **M1**: 2D segment solver + renders across a grid of `(L, H)`, with a kinematic interference check *(done)*
 2. **M2**: single straight leg → STL, print test
 3. **M3**: corner chute prototype → print test, measure `θ_entry` and slack
 4. **M4**: three-right-turns-and-drop sculpture
