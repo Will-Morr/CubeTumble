@@ -8,9 +8,11 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "manifold3d>=3.5.5",
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
     "scipy>=1.18.1",
+    "trimesh>=5.2.2",
 ]
 
 [build-system]
