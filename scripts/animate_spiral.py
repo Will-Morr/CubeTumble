@@ -11,14 +11,13 @@ import numpy as np
 from matplotlib.animation import FFMpegWriter
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-from build_spiral import ROOT, spiral
+from build_spiral import ROOT, old_spiral, spiral
 from cubetumble import render
 from cubetumble.corner import back_wall, floor_angle, landing
 from cubetumble.path import up
 from cubetumble.sim import Params, simulate
 
 FPS, INTERVAL = 25, 1.0  # new cube every INTERVAL s; a run takes ~2.8 s
-MUS = [0.3, 0.5, 0.7, 0.9]
 LIGHT = np.array([-0.4, -0.6, 0.7]) / np.linalg.norm([-0.4, -0.6, 0.7])
 FACES = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
 SIGNS = np.array([[i >> 2 & 1, i >> 1 & 1, i & 1] for i in range(8)]) * 2 - 1
@@ -32,13 +31,14 @@ def track_polys(track):
     for leg in track.legs:
         line, side = leg.chain(s, n=9), up(hw * np.array([-leg.heading[1], leg.heading[0]]))
         beds += [[p - side, q - side, q + side, p + side] for p, q in zip(line[:-1], line[1:])]
-    (w, knee), (xt, zt) = back_wall(s, track.chute)
-    for cor in track.corners:
+    for k, cor in enumerate(track.corners):
+        (w, knee), (xt, zt) = back_wall(s, track.chute, track.legs[k - 1].seg.tilts[-1] if k else th)
         at = lambda x, u, z: cor.end + up(x * cor.h_in + u * cor.h_out, z)
         V0 = landing(cor.drop, cor.floor, s, th)[1]
         u0, u1 = -hw, max(hw, V0[0])
         z0 = V0[1] + (V0[0] - u0) * np.tan(floor_angle(th))
-        beds.append([at(0, u0, z0), at(0, *V0), at(2 * hw, *V0), at(2 * hw, u0, z0)])
+        x0 = -track.chute.setback
+        beds.append([at(x0, u0, z0), at(x0, *V0), at(x0 + 2 * hw, *V0), at(x0 + 2 * hw, u0, z0)])
         walls.append([at(w, u0, V0[1]), at(w, u0, knee), at(w, u1, knee), at(w, u1, V0[1])])
         walls.append([at(w, u0, knee), at(xt, u0, zt), at(xt, u1, zt), at(w, u1, knee)])
     return np.array(beds), np.array(walls)
@@ -103,7 +103,7 @@ def plot_trajectory(track, traj, p, path):
                         alpha=0.15, lw=0, label="corner chute" if ax is ax0 else None)
     ax0.plot(t, traj.speed / 1e3, color=render.CUBE, lw=1.5, label="center speed")
     ax0.plot(t, traj.v_lift / 1e3, "--", color=render.BAD, lw=1, label="valley lift-off speed")
-    colors = {"stall": render.BAD, "slip": "#ffd166", "lift-off": render.BAD, "jam risk": render.ACCENT,
+    colors = {"stall": render.BAD, "slip": "#ffd166", "lift-off": render.BAD, "jam": render.ACCENT, "vault": render.ACCENT,
               "catch": "#06d6a0", "drop-off": "white"}
     for kind, col in colors.items():
         ts = [e[0] for e in traj.events if e[1] == kind]
@@ -133,21 +133,18 @@ def plot_trajectory(track, traj, p, path):
     plt.close(fig)
 
 
-def sweep(track):
-    print(f"s = {track.c.s:g} mm, μk = 0.8·μs")
-    run = lambda mu: simulate(track, Params(mu_s=mu, mu_k=0.8 * mu))
-    for mu in MUS:
-        tr = run(mu)
-        t, kind, where = tr.events[-1]
-        print(f"  μs = {mu:.1f}: {tr.outcome:8s} at t = {t:.2f} s, {where}")
-    lo, hi = min(MUS), 1.5
-    for _ in range(12):
-        m = (lo + hi) / 2
-        lo, hi = (lo, m) if run(m).outcome == "finished" else (m, hi)
-    top = hi
-    while run(top).outcome == "finished":
-        top += 0.01
-    print(f"  finishes for μs in [{hi:.3f}, {top - 0.01:.2f}]")
+def window(track, mus=np.round(np.arange(0.3, 1.81, 0.02), 2)):
+    """μs (with μk = 0.8·μs) for which a cube finishes, and the failure just outside each end."""
+    runs = [(mu, simulate(track, Params(mu_s=mu, mu_k=0.8 * mu))) for mu in mus]
+    ok = [mu for mu, tr in runs if tr.outcome == "finished"]
+    if not ok:
+        return f"never finishes; at μs = 1.0: {dict(runs)[1.0].outcome}, {dict(runs)[1.0].events[-1][2]}"
+    why = lambda tr: f"{tr.outcome} at {tr.events[-1][2]}"
+    lo = [why(tr) for mu, tr in runs if mu < min(ok)][-1:]
+    hi = [why(tr) for mu, tr in runs if mu > max(ok)][:1]
+    gaps = len(ok) != round((max(ok) - min(ok)) / 0.02) + 1
+    return (f"finishes for μs in [{min(ok):.2f}, {max(ok):.2f}]{' (with gaps)' if gaps else ''}; "
+            f"below: {lo[0] if lo else '-'}; above: {hi[0] if hi else '-'}")
 
 
 def main():
@@ -160,11 +157,17 @@ def main():
           f"max before drop-off {traj.speed[traj.phase != 'flight'].max() / 1e3:.3f} m/s")
     for t, kind, where in traj.events:
         print(f"  {t:6.3f} s  {kind:9s} {where}")
-    for s in (track.c.s, 8.0):
-        sweep(spiral(s))
+    old = window(old_spiral())
+    new = window(track)
+    lines = [f"μ sweep at s = {track.c.s:g} mm, μk = 0.8·μs, step 0.02; jam = statically wedged at the overspin wall",
+             f"old corner (no setback, 20° wall 1.5·s, 1 mm clearance, θ_entry 5°): {old}",
+             f"new corner (setback {track.chute.setback:g} mm, {np.degrees(track.chute.wall_angle):g}° wall "
+             f"{track.chute.wall_height:g}·s, θ_entry {np.degrees(track.c.theta_entry):g}°): {new}"]
+    print("\n".join(lines))
+    (renders / "mu_sweep.txt").write_text("\n".join(lines) + "\n")
     plot_trajectory(track, traj, p, renders / "sim_trajectory.png")
     animate(track, traj, p, renders / "sim_spiral.mp4", renders / "sim_spiral.gif")
-    for n in ("sim_trajectory.png", "sim_spiral.mp4", "sim_spiral.gif"):
+    for n in ("sim_trajectory.png", "sim_spiral.mp4", "sim_spiral.gif", "mu_sweep.txt"):
         print(renders / n, f"{(renders / n).stat().st_size / 1e6:.2f} MB")
 
 

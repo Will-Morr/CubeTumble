@@ -6,20 +6,31 @@ from pathlib import Path
 import numpy as np
 
 from cubetumble import render
+from cubetumble.corner import Chute
 from cubetumble.mesh import build
 from cubetumble.path import exit_speed, liftoff_speed, plan
 from cubetumble.segment import DEFAULT
+from cubetumble.validate import islands, overhangs
 
 ROOT = Path(__file__).resolve().parents[1]
-C = replace(DEFAULT, max_arches=5)  # 6 arches at 5° reach 99% of lift-off speed
-SIDES = [160, 110, 110, 150]  # leg 3 passes under leg 0 and drops the cube off beyond it
-LIP = 5.0
+# θ_entry 10° steepens the chute floor to 55°, which raises the μ where it stalls (docs/renders/mu_sweep.txt).
+C = replace(DEFAULT, s=8.0, theta_entry=np.radians(10), max_arches=5)
+SIDES = [30.6, 21.5, 30.6, 29.3]  # floors 0.7–1.4·s; leg 3 tunnels under leg 0 and drops off beyond it
+LIP = 1.5
+# The corner before this redesign, for comparison: the cube's corner rests on the leg's end when square.
+OLD = Chute(floor=(0.0, 1.0), clearance=1.0, setback=0.0, wall_angle=np.radians(20), wall_height=1.5)
+OLD_SIDES, OLD_LIP = np.multiply([160, 110, 110, 150], 8 / 30), 5 * 8 / 30
 
 
 def spiral(s=C.s):
     """The sculpture's track; sides and lip scale with the cube, clearances and dims stay in mm."""
     k = s / C.s
     return plan((0, 0, 0), (1, 0), ["R", "R", "R"], np.multiply(SIDES, k), replace(C, s=s), lip=LIP * k)
+
+
+def old_spiral():
+    """The previous sculpture at s = 8 (θ_entry 5°, old sides), with the old corner."""
+    return plan((0, 0, 0), (1, 0), ["R", "R", "R"], OLD_SIDES, replace(C, theta_entry=np.radians(5)), OLD, lip=OLD_LIP)
 
 
 def summary(track, m):
@@ -39,6 +50,15 @@ def summary(track, m):
           f"volume {m.volume / 1e3:.0f} cm³, watertight {m.is_watertight}")
 
 
+def printability(m):
+    bad, isl = overhangs(m), islands(m)
+    plate = np.all(np.isclose(m.triangles[:, :, 2], m.bounds[0, 2]), axis=1)
+    worst = np.degrees(np.arcsin(-m.face_normals[~plate, 2].min()))
+    print(f"print check: {m.area_faces[bad].sum():.2f} mm² of faces over 45° from vertical, steepest downward face "
+          f"{worst:.1f}° (build plate excluded); {len(isl)} islands in 0.1 mm slices")
+    return bad, isl
+
+
 def main():
     renders, out = ROOT / "docs" / "renders", ROOT / "out"
     renders.mkdir(parents=True, exist_ok=True)
@@ -47,12 +67,18 @@ def main():
     m = build(track)
     m.export(out / "spiral.stl")
     summary(track, m)
-    render.spiral_3d(m, renders / "spiral_3d.png", "Three right turns, then drop off (s = 30 mm)")
+    bad, isl = printability(m)
+    s = track.c.s
+    render.spiral_3d(m, renders / "spiral_3d.png", f"Three right turns, then drop off (s = {s:g} mm): one print, no supports")
     render.spiral_plan(track, renders / "spiral_plan.png")
     render.spiral_elevation(track, renders / "spiral_elevation.png")
-    single = plan((0, 0, 0), (1, 0), ["R"], [80, 65], C)
-    render.corner_debug(single, build(single, support=False), renders / "corner_debug.png")
-    for p in [out / "spiral.stl", *(renders / f"{n}.png" for n in ("spiral_3d", "spiral_plan", "spiral_elevation", "corner_debug"))]:
+    render.overhang_views(m, bad, renders / "overhangs.png",
+                          f"Faces steeper than 45° from vertical in red: {m.area_faces[bad].sum():.2f} mm²; "
+                          f"islands in 0.1 mm slices: {len(isl)}")
+    single = plan((0, 0, 0), (1, 0), ["R"], [30.6, 22], C)
+    render.corner_debug(single, build(single), renders / "corner_debug.png", old=(OLD, np.radians(5)))
+    for p in [out / "spiral.stl", *(renders / f"{n}.png" for n in ("spiral_3d", "spiral_plan", "spiral_elevation",
+                                                                    "overhangs", "corner_debug"))]:
         print(p)
 
 

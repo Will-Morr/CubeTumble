@@ -7,7 +7,7 @@ import pytest
 from cubetumble.sim import Params, roll, simulate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_spiral import spiral  # noqa: E402
+from build_spiral import old_spiral, spiral  # noqa: E402
 
 S = 30.0
 IDEAL = Params(mu_s=np.inf)
@@ -27,10 +27,10 @@ def test_low_mu_stalls_in_first_valley():
     assert tr.speed[-1] == 0
 
 
-@pytest.mark.parametrize("s", [30.0, 8.0])
-def test_spiral_runs_to_completion(s):
+@pytest.mark.parametrize("s,mu", [(8.0, 0.85), (8.0, 1.0), (8.0, 1.3), (30.0, 1.0)])
+def test_spiral_runs_to_completion(s, mu):
     track = spiral(s)
-    tr = simulate(track)
+    tr = simulate(track, Params(mu_s=mu, mu_k=0.8 * mu))
     assert tr.outcome == "finished"
     assert np.all(np.diff(tr.t) >= 0)
     step = np.linalg.norm(np.diff(tr.pos, axis=0), axis=1)
@@ -38,5 +38,16 @@ def test_spiral_runs_to_completion(s):
     assert np.all(step <= 1.05 * v * np.diff(tr.t) + 0.01 * s)  # no jumps: phase frames line up
     assert [w for _, k, w in tr.events if k == "catch"] == ["start chute", "corner 1", "corner 2", "corner 3"]
     roll_ = tr.phase == "roll"
-    assert np.all(tr.speed[roll_] < tr.v_lift[roll_])
+    # Constant-tilt legs never pivot, so the valley lift-off speed doesn't apply; the arch contact must hold.
+    assert np.all(tr.normal[roll_] > 0)
     assert np.allclose(np.linalg.det(tr.rot), 1)
+
+
+def test_old_corner_jams_at_overspin_wall():
+    tr = simulate(old_spiral())
+    assert tr.outcome == "jam" and tr.events[-1][2] == "corner 1, overspin wall"
+
+
+def test_far_corner_stays_below_wall_top():
+    tr = simulate(spiral())
+    assert not any(k == "vault" for _, k, _ in tr.events)
