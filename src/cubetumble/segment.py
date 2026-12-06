@@ -25,6 +25,8 @@ class Constraints:
     # Ramp legs: θ_entry on the first arch, then down by `ramp` per valley to theta_cruise (planner, generator).
     theta_cruise: float | None = None
     ramp: float = np.radians(2)
+    ramp_hold: int = 1  # arches at θ_entry before the ramp down starts
+    theta_exit: float | None = None  # last arch's tilt (steepening into a corner: a cube at rest there tips off)
 
 
 DEFAULT = Constraints()
@@ -43,8 +45,12 @@ class Segment:
 
 
 def ramp_tilts(N, c):
-    """Tilts of an N-arch ramp leg: θ_entry, then down by c.ramp per valley to c.theta_cruise."""
-    return np.maximum(c.theta_entry - c.ramp * np.arange(N), c.theta_cruise)
+    """Tilts of an N-arch ramp leg: c.ramp_hold arches at θ_entry, then down by c.ramp per valley to
+    c.theta_cruise; the last arch at c.theta_exit if set."""
+    t = np.maximum(c.theta_entry - c.ramp * np.maximum(np.arange(N) - (c.ramp_hold - 1), 0), c.theta_cruise)
+    if c.theta_exit is not None and N > c.ramp_hold:
+        t[-1] = c.theta_exit
+    return t
 
 
 def endpoint(tilts, s):

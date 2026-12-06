@@ -28,7 +28,7 @@ from cubetumble.segment import endpoint, ramp_tilts  # noqa: E402
 
 S = 16.0
 # Contact settings: the footage fit (over-damped) and two bouncier ones a real die may show.
-CONTACTS = [(4.79e-4, 3.24), (5e-4, 1.0), (1e-3, 0.5), (1.42e-3, 1.24)]  # 3: the later joint fit of Dice2
+CONTACTS = [(4.79e-4, 3.24), (5e-4, 1.0), (1e-3, 0.5), (1.42e-3, 1.24), (1e-3, 0.2), (5e-4, 0.12)]  # 3: later joint fit; 4, 5: restitution ~0.5, ~0.7
 FITTED = CF.Cube(16.16, 5.342, 0.8, 0.61, 4.79e-4, 3.24, 5e-5)
 
 

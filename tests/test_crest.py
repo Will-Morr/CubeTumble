@@ -53,3 +53,8 @@ def test_crest_corner_pieces_build():
     for k, cor in enumerate(tr.corners):
         ps = corner_pieces(cor, tr, None, np.radians(3), k - 1 if k else None)
         assert all(not p.is_empty() and p.volume() > 0 for p in ps)
+
+
+def test_ramp_hold_and_exit_options():
+    c = replace(C, ramp_hold=2, theta_exit=np.radians(9))
+    assert np.allclose(np.degrees(ramp_tilts(6, c)), [9, 9, 7, 5, 3, 9])

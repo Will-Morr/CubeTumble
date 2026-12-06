@@ -258,9 +258,11 @@ def wedge_mu(poses, hi=5.0):
     return out
 
 
-# The robust corner (research/corner_robust.py): crest landing, vertical far wall, 0.6 mm clearance per side. Over the
-# perturbation set (entry from 4–8-arch legs, die 16.0–16.3 mm, μ 0.5–0.8, three contact dampings, start offset and
-# yaw) with the track built at the die's size it passed every corner sampled (see docs/corners.md). Only whole-arch
-# runs are reachable (no floor slack): use it with the random generator, not for prescribed side lengths.
-CREST = Chute(drop=(0.15, 0.15), floor=(0.0, 0.0), clearance=0.6, wall_angle=0.0, crest=True)
+# The robust corner (research/corner_robust.py, docs/corners.md): crest landing, vertical far wall, 0.6 mm clearance
+# per side, and a 0.015·s drop: the shelf sits flush (to ~0.01 mm) under the squared cube on a 3° leg end, so it
+# does not fall. Over the perturbation set (entry from 4–8-arch legs, die 16.0–16.3 mm, μ 0.5–0.8, start offset and
+# yaw), with the track built at the die's size, it passes ~98–99% of corners with little or no rebound in the contact,
+# but only about half with a restitution of ~0.5–0.7: restitution is unmeasured, see docs/corners.md.
+# Only whole-arch runs are reachable (no floor slack): use it with the random generator, not for prescribed sides.
+CREST = Chute(drop=(0.015, 0.015), floor=(0.0, 0.0), clearance=0.6, wall_angle=0.0, crest=True)
 
