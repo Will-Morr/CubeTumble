@@ -46,6 +46,15 @@ SEGMENTS = [("sideways", "-3 to 3 mm, 0.25 mm steps", one_axis("dy", np.arange(-
             ("dropped onto the patch", "0 to 3 mm, 0.25 mm steps", one_axis("dz", np.arange(0, 3.01, 0.25))),
             ("all at once", "random: 0-3 mm off the wall, +-3 mm sideways, +-10 deg, 0-3 mm drop",
              [tuple(r) for r in _mix])]
+_mixw = np.round(np.column_stack([_rng.uniform(0, 2.5, 30), _rng.uniform(-8, 8, 30), _rng.uniform(-15, 15, 30),
+                                  _rng.uniform(0, 20, 30)]), 2)
+# --wide: ranges that straddle the failure edges on the S example print (research/start_sweep.py style sweeps)
+SEGMENTS_WIDE = [("sideways", "-9 to 9 mm, 0.5 mm steps", one_axis("dy", np.arange(-9, 9.01, 0.5))),
+                 ("forward from the wall", "0 to 4 mm, 0.25 mm steps", one_axis("dx", np.arange(0, 4.01, 0.25))),
+                 ("turned", "-20 to 20 deg, 1 deg steps", one_axis("yaw", np.arange(-20, 20.01, 1.0))),
+                 ("dropped onto the patch", "0 to 40 mm, 2.5 mm steps", one_axis("dz", np.arange(0, 40.01, 2.5))),
+                 ("all at once", "random: 0-2.5 mm off the wall, +-8 mm sideways, +-15 deg, 0-20 mm drop",
+                  [tuple(r) for r in _mixw])]
 
 
 def bed(track):
@@ -100,6 +109,7 @@ def main():
     ap.add_argument("--layout", help="arches[:turns] of the whole track, e.g. 8,7,6,5,4:LLRR (the S example)")
     ap.add_argument("--print", dest="printed", action="store_true", help="film the print-ready part on the bed")
     ap.add_argument("--t-max", type=float, default=None, help="seconds per segment (default 3)")
+    ap.add_argument("--wide", action="store_true", help="ranges that straddle the print's failure edges")
     a = ap.parse_args()
     global T, PRINT
     if a.layout:
@@ -111,7 +121,7 @@ def main():
     track = SS.track_for(cube.c)
     segs = []
     with ProcessPoolExecutor(a.workers) as ex:
-        for name, rng_text, offsets in SEGMENTS:
+        for name, rng_text, offsets in (SEGMENTS_WIDE if a.wide else SEGMENTS):
             res = list(ex.map(trajectory, [(cube, 0.0, 0.0, 0.0, 0.0)] + [(cube, *o) for o in offsets]))
             segs.append((name, rng_text, offsets, res))
             print(f"{name}: {sum(ok for _, ok in res[1:])}/{len(res) - 1} offsets pass", flush=True)
