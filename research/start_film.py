@@ -1,10 +1,10 @@
 """Film the start-placement sweep (research/start_sweep.py): every offset die of one sweep rolling at once, each
 simulated on its own (no die-die contact) and drawn together, camera following the die set squarely against the
-backing wall. White: that reference die; orange: the offset dice.
+backing wall. White: that reference die; cyan: offset dice that finish; red: offset dice that fail.
 
     MUJOCO_GL=egl uv run python research/start_film.py models/mujoco/2026-12-05_proshot/Dice2.json out/start_film.mp4
 
-One segment per sweep (sideways, forward, turned), real speed, 640×360 (--hd for 1280×720).
+One segment per sweep (sideways, forward, turned, dropped, dropped at random front-to-back spots), real speed, 640×360 (--hd for 1280×720).
 """
 
 import argparse
@@ -28,18 +28,31 @@ from cubetumble.mesh import build_tracks, contact_pieces  # noqa: E402
 from cubetumble.real2sim.fit import _rounded_cube  # noqa: E402
 
 FPS, T = 30, 3.0
-SWEEPS = {"sideways": ("dy", np.arange(-6, 6.01, 1.0), "mm"),
-          "forward from the wall": ("dx", np.arange(0, 6.01, 1.0), "mm"),
-          "turned": ("yaw", np.arange(-30, 30.01, 6.0), "deg")}
+KEYS = ("dx", "dy", "yaw", "dz")
+
+
+def one_axis(key, vals):
+    return [tuple(v if key == k else 0.0 for k in KEYS) for v in vals if v != 0]
+
+
+_rng = np.random.default_rng(3)
+_fb = np.round(np.column_stack([_rng.uniform(0, 5, 20), _rng.uniform(0, 3, 20)]), 2)
+# segment: (title, range shown, offsets as (dx, dy, yaw, dz))
+SEGMENTS = [("sideways", "-9 to 9 mm, 1 mm steps", one_axis("dy", np.arange(-9, 9.01, 1.0))),
+            ("forward from the wall", "0 to 10 mm, 1 mm steps", one_axis("dx", np.arange(0, 10.01, 1.0))),
+            ("turned", "-45 to 45 deg, 5 deg steps", one_axis("yaw", np.arange(-45, 45.01, 5.0))),
+            ("dropped onto the patch", "0.25 to 3 mm, 0.25 mm steps", one_axis("dz", np.arange(0, 3.01, 0.25))),
+            ("dropped, front to back", "random: 0-5 mm off the wall, 0-3 mm drop",
+             [(dx, 0.0, 0.0, dz) for dx, dz in _fb])]
 
 
 def trajectory(args):
     """Pose (qpos, 7) every frame for T seconds, and whether the start passes (as in start_sweep.run)."""
-    cube, dx, dy, yaw = args
+    cube, dx, dy, yaw, dz = args
     track = SS.track_for(cube.c)
     mdl = mujoco.MjModel.from_xml_string(CF.xml(contact_pieces(track), cube))
     d = mujoco.MjData(mdl)
-    pos, q = SS.placement(track, cube, dx, dy, yaw)
+    pos, q = SS.placement(track, cube, dx, dy, yaw, dz)
     d.qpos[:3], d.qpos[3:7] = pos * 1e-3, q
     per = int(round(1 / FPS / cube.dt))
     out = []
@@ -47,7 +60,7 @@ def trajectory(args):
         out.append(d.qpos[:7].copy())
         for _ in range(per):
             mujoco.mj_step(mdl, d)
-    return np.array(out), SS.run((cube, dx, dy, yaw))["ok"]
+    return np.array(out), SS.run((cube, dx, dy, yaw, dz))["ok"]
 
 
 def scene(stl, cube, n, W, H):
@@ -82,11 +95,9 @@ def main():
     track = SS.track_for(cube.c)
     segs = []
     with ProcessPoolExecutor(a.workers) as ex:
-        for name, (key, vals, unit) in SWEEPS.items():
-            jobs = [(cube, 0.0, 0.0, 0.0)] + [(cube, *(v if key == k else 0.0 for k in ("dx", "dy", "yaw")))
-                                               for v in vals if v != 0]
-            res = list(ex.map(trajectory, jobs))
-            segs.append((name, unit, [v for v in vals if v != 0], res))
+        for name, rng_text, offsets in SEGMENTS:
+            res = list(ex.map(trajectory, [(cube, 0.0, 0.0, 0.0, 0.0)] + [(cube, *o) for o in offsets]))
+            segs.append((name, rng_text, offsets, res))
             print(f"{name}: {sum(ok for _, ok in res[1:])}/{len(res) - 1} offsets pass", flush=True)
     n = max(len(r) for *_, r in segs)
     with tempfile.TemporaryDirectory() as tmp:
@@ -101,12 +112,12 @@ def main():
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                            "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", a.out],
                           stdin=subprocess.PIPE)
-    offset_rgba = (0.96, 0.64, 0.38, 0.6)
+    cyan, red = (0.30, 0.79, 0.94, 0.6), (1.0, 0.35, 0.37, 0.6)
     z_track = build_tracks(track).bounds[0, 2] * 1e-3
-    for i in range(n):  # by name: material 0 is the track's
-        mid = mujoco.mj_name2id(mdl, mujoco.mjtObj.mjOBJ_MATERIAL, f"m{i}")
-        mdl.mat_rgba[mid] = (1, 1, 1, 1) if i == 0 else offset_rgba
-    for name, unit, vals, res in segs:
+    mats = [mujoco.mj_name2id(mdl, mujoco.mjtObj.mjOBJ_MATERIAL, f"m{i}") for i in range(n)]  # by name: not the track's
+    for name, rng_text, offsets, res in segs:
+        for i, m in enumerate(mats):
+            mdl.mat_rgba[m] = (1, 1, 1, 1) if i == 0 else (cyan if i < len(res) and res[i][1] else red)
         ref = res[0][0]
         off = np.flatnonzero(ref[:, 2] < z_track)  # the reference die has left the track (finished)
         frames = min(len(ref), (off[0] if len(off) else len(ref)) + FPS // 2)
@@ -123,8 +134,8 @@ def main():
             im = Image.fromarray(r.render())
             dr = ImageDraw.Draw(im)
             npass = sum(ok for _, ok in res[1:])
-            label = (f"{name}: {vals[0]:g} to {vals[-1]:g} {unit} in steps  |  white: set against the wall  "
-                     f"|  {npass}/{len(res) - 1} offsets finish  |  t = {f / FPS:.2f} s")
+            label = (f"{name}: {rng_text}  |  white: against the wall  cyan: finishes ({npass})  "
+                     f"red: fails ({len(res) - 1 - npass})  |  t = {f / FPS:.2f} s")
             dr.rectangle([6, 6, 12 + 6 * len(label), 26], fill=(0, 0, 0))
             dr.text((10, 10), label, fill=(255, 255, 255))
             ff.stdin.write(im.tobytes())

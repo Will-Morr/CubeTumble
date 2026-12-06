@@ -41,24 +41,26 @@ def track_for(c):
     return corner_track(replace(build_random.C, s=s), build_random.CHUTE, list(ARCHES), build_random.LIP * s / build_random.C.s)
 
 
-def placement(track, cube, dx=0.0, dy=0.0, yaw=0.0):
+def placement(track, cube, dx=0.0, dy=0.0, yaw=0.0, dz=0.0):
     """Centre (mm) and quaternion of the die at rest on the start's flat patch: square, its back face against
-    the backing wall (dx = 0), dx forward along the first leg, dy to the leg's left, yaw in degrees."""
+    the backing wall (dx = 0), dx forward along the first leg, dy to the leg's left, yaw in degrees, dz mm
+    above the patch (released from that height)."""
     s, ch, cor = track.c.s, track.chute, track.corners[0]
     left = np.array([-cor.h_out[1], cor.h_out[0]])
     half = s / 2 + ch.clearance
     x = -half + cube.c / 2 + 0.01 + dx  # along h_out from the slot's centreline (the wall's face is at -half)
     xy = cor.end[:2] + ch.mid(s) * cor.h_in + x * cor.h_out + dy * left
-    return np.r_[xy, cor.end[2] - cor.drop + cube.c / 2 + 0.02], D.quat(cor.h_out, 0.0, np.radians(yaw))
+    return np.r_[xy, cor.end[2] - cor.drop + cube.c / 2 + 0.02 + dz], D.quat(cor.h_out, 0.0, np.radians(yaw))
 
 
 def run(args):
-    cube, dx, dy, yaw = args
+    cube, dx, dy, yaw, *rest = args
+    dz = rest[0] if rest else 0.0
     track = track_for(cube.c)
     pieces = contact_pieces(track)
     mdl = mujoco.MjModel.from_xml_string(CF.xml(pieces, cube))
     d = mujoco.MjData(mdl)
-    pos, q = placement(track, cube, dx, dy, yaw)
+    pos, q = placement(track, cube, dx, dy, yaw, dz)
     d.qpos[:3], d.qpos[3:7] = pos * 1e-3, q
     z_end = min(p.bounding_box()[2] for p in pieces) - 3 * track.c.s
     every = int(round(1e-3 / cube.dt))
@@ -74,7 +76,7 @@ def run(args):
     t, P, R = np.array(t), np.array(P), np.array(R)
     out = CF.reach(track, t, P, R)
     # off the side: the die fell below the start's patch before reaching the first leg's second valley
-    return dict(dx=dx, dy=dy, yaw=yaw, outcome=out, ok=out == "pass", t=float(t[-1]))
+    return dict(dx=dx, dy=dy, yaw=yaw, dz=dz, outcome=out, ok=out == "pass", t=float(t[-1]))
 
 
 def sweep(cube, jobs, workers):
