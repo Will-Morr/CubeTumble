@@ -111,3 +111,30 @@ cube tips into the slot. The landing is not yet fixed. A cube that arrives at re
 - `scripts/render_corner_profiles.py`: the section views above.
 - `scripts/render_fitted_tower.py`: 640×360 real-speed film with a slow-motion corner replay.
 - `research/corner_robust.py`, `research/corner_table.py`, `research/zero_momentum.py`: the evaluation.
+
+## Slope tuning: slower corner arrival vs stalls (2026-12-06)
+
+Can the die reach corners slower without stalling? Corner arrival speed = speed at the incoming leg's
+second-to-last valley; 60 perturbed runs per design (`research/corner_robust.py`, footage-fit and
+low-bounce contacts, no corner end wall), seed 0 unless noted.
+
+| First arch | Step down | Cruise | Arrival median (p90) mm/s | Per corner |
+| --- | --- | --- | --- | --- |
+| 9° | 2°/arch | 3° (current) | 258 (283) | 0.966 · seed 1: 0.992 |
+| 9° | 2°/arch | 2.5° | 251 (276) | 0.975 |
+| 9° | 2°/arch | 2° | 247 (266) | 0.983 |
+| 9° | 3°/arch | 2.5° | 225 (255) | 0.983 · seed 1: 0.950 |
+| 9° | 3°/arch | 2° | 218 (243) | 0.941 |
+| 9° | 4°/arch | 2.5° | 212 (244) | 0.958 |
+| 9° | 4°/arch | 2° | 201 (225) | 0.896 |
+| 7° | 2°/arch | 3° | 215 (254) | 0.949 |
+| 7° | 2°/arch | 2.5° | 207 (241) | 0.948 |
+| 7° | 2°/arch | 2° | 197 (226) | 0.887 |
+
+- The cruise tilt barely sets the arrival speed (3° → 2°: −4 %); the steep arches after each corner do.
+- Every design that arrives markedly slower stalls more, and the new failures are in the corner slot (the die
+  fails to tip off and relaunch), mostly with the bouncier contact and on the slowest arrivals. Slower arrival
+  and the corner's restart from low speed pull against each other.
+- Best trade-off found: 9° first arch, 3°/arch down to 2.5° (−13 % arrival speed) at about 1–2 % per corner
+  worse over two seeds. The default stays 9° / 2°/arch / 3° until restitution is measured: with real bounce
+  the corner restart is the weak point, and slower arrival makes it weaker.
