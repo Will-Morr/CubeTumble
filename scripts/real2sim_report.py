@@ -31,7 +31,7 @@ from cubetumble.real2sim.pipeline import scene_for  # noqa: E402
 import real2sim_simreal as sr  # noqa: E402
 
 FAIL_MM = 30.0  # a run is "failing" when its cube's shared model is this far off (rms) over its window
-GREY, RED, BLUE, INK = "#b9b9b4", "#d0393b", "#2a74d4", "#1d1d1b"
+GREY, RED, BLUE, INK = "#8c8c88", "#ff5a5f", "#4cc9f0", "#f2f2f2"  # on dark_background
 
 
 def arches(t, x, pitch):
@@ -81,7 +81,7 @@ def panels(n, title, figsize=(11, 7.5)):
     fig, axes = plt.subplots(2, (n + 1) // 2, figsize=figsize, squeeze=False)
     fig.suptitle(title, x=0.01, ha="left", fontsize=13, fontweight="bold")
     for a in axes.ravel():
-        a.grid(alpha=0.3)
+        a.grid(alpha=0.18)
         for sp in ("top", "right"):
             a.spines[sp].set_visible(False)
     return fig, axes.ravel()
@@ -100,12 +100,13 @@ def main():
     cubes = sorted({r["cube"] for r in runs})
     rdir = ROOT / "docs" / "renders" / "real2sim_review"
     rdir.mkdir(parents=True, exist_ok=True)
+    plt.style.use("dark_background")
     plt.rcParams.update({"font.size": 10})
 
     # 1. shared-model error over time
     fig, ax = panels(len(cubes), "Sim − real distance under each cube's shared model (fit window, ±5 mm band shaded)")
     for c, a_ in zip(cubes, ax):
-        a_.axhspan(-5, 5, color=GREY, alpha=0.25, lw=0)
+        a_.axhspan(-5, 5, color=GREY, alpha=0.18, lw=0)
         a_.axhline(0, color=INK, lw=0.6)
         for r in (r for r in runs if r["cube"] == c):
             e = np.clip(r["shared"] - r["x"], -45, 45)
@@ -137,7 +138,7 @@ def main():
     # 3. roll response
     bins = np.arange(8, 34, 3)
     stats = {}
-    fig, ax = panels(len(cubes), "Roll response: angular acceleration vs roll rate (black: real median ± middle 50 %, blue: sim)")
+    fig, ax = panels(len(cubes), "Roll response: angular acceleration vs roll rate (white: real median ± middle 50 %, blue: sim)")
     for c, a_ in zip(cubes, ax):
         a_.axhline(0, color=INK, lw=0.6)
         real, sim = [], []
@@ -180,7 +181,7 @@ def main():
             a_.plot(r["t"], r["x"], ".", color=RED, ms=4)
             a_.plot(r["t"], r["shared"], color=BLUE, lw=2)
             a_.set(title=r["clip"], ylim=(0, 620), xlabel="time (s)", ylabel="distance (mm)")
-            a_.grid(alpha=0.3)
+            a_.grid(alpha=0.18)
         fig.tight_layout()
         fig.savefig(rdir / "failures.png", dpi=110)
         plt.close(fig)
@@ -240,7 +241,7 @@ Launch speed varies by hand, so compare slopes. The dashed line is about 90 % of
 
 ![roll response](renders/real2sim_review/roll_response.png)
 
-Each grey dot is one pair of consecutive arches: the roll rate there and how fast it grew. Black is the median of the typical runs with its middle 50 % (the repeatability); blue is the cube's shared sim model run from every measured start. Where a curve would cross zero is the cube's terminal roll rate on this track.
+Each grey dot is one pair of consecutive arches: the roll rate there and how fast it grew. White is the median of the typical runs with its middle 50 % (the repeatability); blue is the cube's shared sim model run from every measured start. Where a curve would cross zero is the cube's terminal roll rate on this track.
 
 ## Failures
 

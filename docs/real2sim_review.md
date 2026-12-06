@@ -66,7 +66,7 @@ Launch speed varies by hand, so compare slopes. The dashed line is about 90 % of
 
 ![roll response](renders/real2sim_review/roll_response.png)
 
-Each grey dot is one pair of consecutive arches: the roll rate there and how fast it grew. Black is the median of the typical runs with its middle 50 % (the repeatability); blue is the cube's shared sim model run from every measured start. Where a curve would cross zero is the cube's terminal roll rate on this track.
+Each grey dot is one pair of consecutive arches: the roll rate there and how fast it grew. White is the median of the typical runs with its middle 50 % (the repeatability); blue is the cube's shared sim model run from every measured start. Where a curve would cross zero is the cube's terminal roll rate on this track.
 
 ## Failures
 
