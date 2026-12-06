@@ -60,5 +60,7 @@ def test_centerline_recessed_on_leading_flanks_only(leg):
     # Arch-local position: < 0.5 is the trailing (uphill) half, > 0.5 the leading half.
     u = np.interp(xs, v[:, 0], np.arange(len(v))) % 1
     assert np.max(dz[u < 0.45]) < 0.02
-    lead = dz[(u > 0.8) & (u < 0.98)]
+    last = xs > v[-2, 0]  # the run-out's last arch is plain (mesh.leg_pieces with a lip)
+    lead = dz[(u > 0.8) & (u < 0.98) & ~last]
     assert lead.min() > 0.1 and lead.max() < R * 1.5
+    assert np.max(np.abs(dz[last])) < 0.02
