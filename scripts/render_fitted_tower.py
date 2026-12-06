@@ -2,7 +2,7 @@
 the contact parameters (μ, solref) fitted to footage, and its look (a die with the filmed face numbers).
 
     MUJOCO_GL=egl uv run python scripts/render_fitted_tower.py models/mujoco/2026-12-05_proshot/Dice2.json \\
-        out/towers/tower_Dice2.mp4 --layout random:3:2:12:8:4:6
+        out/towers/tower_Dice2.mp4 --layout random:1:2:20:8:4:8
 
     ... --layout corner:5,6,5      one start chute, two corners (right turns) and legs of 5, 6, 5 arches
 
@@ -198,7 +198,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("model", help="models/mujoco/<session>/<cube>.json from scripts/real2sim_simreal.py")
     ap.add_argument("out")
-    ap.add_argument("--layout", default="random:3:2:12:8:4:6",
+    ap.add_argument("--layout", default="random:1:2:20:8:4:8",
                     help="random:seed:paths:region:z_top:min_legs:max_legs (as scripts/build_random.py) or corner:N,N,...")
     ap.add_argument("--t-max", type=float, default=8.0, help="simulated time cap (s)")
     ap.add_argument("--slow", type=float, default=0.25, help="replay speed of the first corner")

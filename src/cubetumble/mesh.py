@@ -120,7 +120,7 @@ def leg_pieces(leg, track, z_floor=None, lip=0.0, lead=0.0):
     if not lip:  # corner: the last arch stops at edge E, where the cube tips off
         cut = _box(-1e3, top[-1, 0], -s, s, -1e3, 1e3)
         arches[-1] = [m ^ cut for m in arches[-1]]
-    if track.chute.crest:  # the cube lands on the first arch's top P: the flank behind it is never touched
+    if track.chute.crest:  # the first arch starts at its top P; the corner's level shelf fills in behind it
         cut = _box(crest_start(track, tilts[0]), 1e3, -s, s, -1e3, 1e3)
         arches[0] = [m ^ cut for m in arches[0]]
     return [_world(m, leg.start, leg.heading) for m in body + [m for a in arches for m in a]]
@@ -158,8 +158,9 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     tan_c = np.tan(ch.chute_angle) if ch.chute_angle is not None else tan
     ku = min(max(ku, xe), vu)
     zk = zv + (vu - ku) * tan
-    if ch.crest:  # no floor: the leg's first arch starts at V0 under the slot; a block fills in behind it
-        floor = [_box(xe, vu + 1, -outer, outer, zb, zv)]
+    if ch.crest:  # no slide: a level shelf at the first arch's top P, tangent to it and to the landing cube's face
+        pu = corner.crest_point(cor.drop)[0] - s / 2 * np.tan(c.theta_entry)
+        floor = [_box(xe, pu, -outer, outer, zb, zN - cor.drop)]
     else:
         floor = [_hull_xz([[xe, zk + (ku - xe) * tan_c], [ku, zk], [ku, zb], [xe, zb]], -outer, outer)] if ku > xe else []
         floor.append(_hull_xz([[ku, zk], [vu, zv], [vu + 1, zv], [vu + 1, zb], [ku, zb]], -outer, outer))

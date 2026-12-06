@@ -71,12 +71,11 @@ def main():
     v = valleys(tilts, s, v0)
     top = chain(tilts, s, v0, n=161)
     pu = corner.crest_point(drop)[0] - a * np.tan(C.theta_entry)
-    top = top[top[:, 0] >= pu]  # the first arch starts at its top P (mesh.crest_start): the flank behind is cut
-    top = np.vstack([[pu, v0[1]], top])
+    top = top[top[:, 0] >= pu]  # the first arch starts at its top P (mesh.crest_start): the shelf fills in behind
     half, outer = s / 2 + ch.clearance, s / 2 + ch.clearance + d.wall
     zb = v[-1, 1] - d.base
     solid(ax, np.vstack([top, [[v[-1, 0], zb], [pu, zb]]]), TRACK)
-    solid(ax, [[-outer, zb], [v0[0] + 1, zb], [v0[0] + 1, v0[1]], [-outer, v0[1]]], TRACK)
+    solid(ax, [[-outer, zb], [pu, zb], [pu, -drop], [-outer, -drop]], TRACK)
     solid(ax, [[-outer, zb], [-half, zb], [-half, d.wall_h * s], [-outer, d.wall_h * s]], WALL)
     solid(ax, [[-outer, -drop - 1], [outer, -drop - 1], [outer, zt], [-outer, zt]], WALL, alpha=0.18)
     ax.text(outer + 1, zt - 4, "slot walls\n(behind/in front)", ha="left", fontsize=8.5, color=MUTED)
@@ -84,7 +83,7 @@ def main():
     square(ax, [0, -drop + sc / 2], 0, sc, color=CUBE, lw=2, label="die landed square, center a·tan 9° ahead of P")
     p = corner.crest_point(drop) - [a * np.tan(C.theta_entry), 0]
     ax.plot(*p, "o", color=CUBE, ms=5)
-    ax.annotate("P: arch 1 starts at its top\n(flank behind it cut away)", p, p + [12, -14], color=CUBE, fontsize=9, arrowprops=dict(arrowstyle="->", color=CUBE))
+    ax.annotate("P: arch 1 starts at its top;\na level shelf fills in behind it", p, p + [12, -14], color=CUBE, fontsize=9, arrowprops=dict(arrowstyle="->", color=CUBE))
     for i, (t, q) in enumerate(zip(np.degrees(tilts), (v[:-1] + v[1:]) / 2)):
         ax.text(q[0], q[1] + a * 0.55, f"{t:.0f}°", ha="center", fontsize=9, color="white")
     ax.plot(*v.T, "o", color=MUTED, ms=3)
