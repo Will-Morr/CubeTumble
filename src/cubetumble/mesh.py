@@ -168,6 +168,7 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     origin = np.r_[cor.end[:2] + mid * cor.h_in, 0]
     if ch.crest and k_in is None:  # start: the flat patch and the backing wall the cube is set against, no side walls
         return [_world(m, origin, cor.h_out) for m in (*floor, end_wall)]
+    ends = [end_wall] if ch.end_wall else []
     # Near wall under the incoming leg's end: vertical, flared above the landing level, vertical again from
     # the squared cube's bottom corner up to edge E (corner.near_wall_x). Start chutes have no incoming leg.
     drop = cor.drop if k_in is not None else None
@@ -181,7 +182,7 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     if zt - knee > 1e-9:  # a vertical wall (wall_angle 0) has no lean
         back.append([[w, knee], [w + d.wall, knee], [w + d.wall, zt], [xt, zt]])
     back = [_hull_yz([[sigma * (x - mid), z + zN] for x, z in p], xe, xs) for p in back]
-    return [_world(m, origin, cor.h_out) for m in (*floor, end_wall, near, *back)]
+    return [_world(m, origin, cor.h_out) for m in (*floor, *ends, near, *back)]
 
 
 def corner_solid(cor, track, z_floor, theta_N, k_in=None):

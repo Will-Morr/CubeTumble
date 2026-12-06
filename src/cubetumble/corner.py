@@ -46,6 +46,7 @@ class Chute:
     # point where that arch is level, and rolls on from there (floor is ignored). See floor_line.
     crest: bool = False
     crest_lead: float = 0.0  # mm the cube lands forward of the rolling pose (more forward torque to start)
+    end_wall: bool = True  # corners: the wall behind the landing cube (starts always keep it: the die is set against it)
 
     def mid(self, s):
         """x' of the slot's (and outgoing leg's) centerline."""
@@ -265,5 +266,7 @@ def wedge_mu(poses, hi=5.0):
 # yaw), with the track built at the die's size, it passes ~98–99% of corners with little or no rebound in the contact,
 # but only about half with a restitution of ~0.5–0.7: restitution is unmeasured, see docs/corners.md.
 # Only whole-arch runs are reachable (no floor slack): use it with the random generator, not for prescribed sides.
-CREST = Chute(drop=(0.05, 0.05), floor=(0.0, 0.0), clearance=0.6, wall_angle=0.0, crest=True)
+# No wall behind the landing cube in corners: 60 paired 3D runs end identically without it at low bounce (the die
+# never touches it) and pass at the same rate at high bounce (0.633 vs 0.637 per corner). Starts keep theirs.
+CREST = Chute(drop=(0.05, 0.05), floor=(0.0, 0.0), clearance=0.6, wall_angle=0.0, crest=True, end_wall=False)
 

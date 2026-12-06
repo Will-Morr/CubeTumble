@@ -52,7 +52,7 @@ def designs():
 
 def design(name):
     """A named design, or one spelled as tokens: t<tilt°> e<θ_entry°> f<floor·s>[-<hi>] d<drop·s> a<chute angle°> k<kink·s> w<wall lean°>
-    h<wall height·s> r[<lead mm>] (crest landing) c<clearance mm> b<setback mm> n<min>-<max arches> v<divot·s> s<track size mm> q<contact indices> p<ramp °/valley>, e.g. t3_f0.3_n4-8."""
+    h<wall height·s> r[<lead mm>] (crest landing) c<clearance mm> b<setback mm> n<min>-<max arches> v<divot·s> s<track size mm> x (no corner end wall) q<contact indices> p<ramp °/valley>, e.g. t3_f0.3_n4-8."""
     if name in designs():
         return designs()[name]
     d, ch = Design(Chute()), {}
@@ -89,6 +89,8 @@ def design(name):
             d = replace(d, s=float(v))
         elif k == "v":
             d = replace(d, divot=float(v))
+        elif k == "x":  # no wall behind the landing cube in corners
+            ch["end_wall"] = False
         elif k == "r":
             ch["crest"] = True
             if v:
