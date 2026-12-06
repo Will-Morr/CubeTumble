@@ -24,10 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "research"))
 import corner_fitted as CF  # noqa: E402
 import start_sweep as SS  # noqa: E402
-from cubetumble.mesh import build_tracks, contact_pieces  # noqa: E402
+from cubetumble.mesh import _box, boxes, build_print, build_tracks, contact_pieces, ground_z  # noqa: E402
 from cubetumble.real2sim.fit import _rounded_cube  # noqa: E402
 
 FPS, T = 30, 3.0
+PRINT = False  # --print: the print-ready part on the bed (the cubes roll out onto it)
 KEYS = ("dx", "dy", "yaw", "dz")
 
 
@@ -47,11 +48,17 @@ SEGMENTS = [("sideways", "-3 to 3 mm, 0.25 mm steps", one_axis("dy", np.arange(-
              [tuple(r) for r in _mix])]
 
 
+def bed(track):
+    """The print bed under a print-ready part (mesh.build_print): its top at ground_z."""
+    b, m, g = np.vstack([boxes(track)]), 3 * track.c.s, ground_z(track)
+    return _box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m, g - 2.0, g)
+
+
 def trajectory(args):
     """Pose (qpos, 7) every frame for T seconds, and whether the start passes (as in start_sweep.run)."""
     cube, dx, dy, yaw, dz = args
     track = SS.track_for(cube.c)
-    mdl = mujoco.MjModel.from_xml_string(CF.xml(contact_pieces(track), cube))
+    mdl = mujoco.MjModel.from_xml_string(CF.xml(contact_pieces(track) + ([bed(track)] if PRINT else []), cube))
     d = mujoco.MjData(mdl)
     pos, q = SS.placement(track, cube, dx, dy, yaw, dz)
     d.qpos[:3], d.qpos[3:7] = pos * 1e-3, q
@@ -90,7 +97,15 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--hd", action="store_true")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--layout", help="arches[:turns] of the whole track, e.g. 8,7,6,5,4:LLRR (the S example)")
+    ap.add_argument("--print", dest="printed", action="store_true", help="film the print-ready part on the bed")
+    ap.add_argument("--t-max", type=float, default=None, help="seconds per segment (default 3)")
     a = ap.parse_args()
+    global T, PRINT
+    if a.layout:
+        arches, _, turns = a.layout.partition(":")
+        SS.ARCHES, SS.TURNS = tuple(int(x) for x in arches.split(",")), (turns or None)
+    T, PRINT = a.t_max or T, a.printed
     W, H = (1280, 720) if a.hd else (640, 360)
     cube = CF.Cube.from_json(a.model)
     track = SS.track_for(cube.c)
@@ -103,7 +118,7 @@ def main():
     n = max(len(r) for *_, r in segs)
     with tempfile.TemporaryDirectory() as tmp:
         stl = Path(tmp) / "track.stl"
-        build_tracks(track).export(stl)
+        (build_print(track) if PRINT else build_tracks(track)).export(stl)
         mdl = mujoco.MjModel.from_xml_string(scene(stl, cube, n, W, H))
     d = mujoco.MjData(mdl)
     r = mujoco.Renderer(mdl, H, W)
@@ -114,7 +129,7 @@ def main():
                            "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", a.out],
                           stdin=subprocess.PIPE)
     cyan, red = (0.30, 0.79, 0.94, 0.6), (1.0, 0.35, 0.37, 0.6)
-    z_track = build_tracks(track).bounds[0, 2] * 1e-3
+    z_track = (ground_z(track) + 0.1 if PRINT else build_tracks(track).bounds[0, 2]) * 1e-3
     mats = [mujoco.mj_name2id(mdl, mujoco.mjtObj.mjOBJ_MATERIAL, f"m{i}") for i in range(n)]  # by name: not the track's
     for name, rng_text, offsets, res in segs:
         for i, m in enumerate(mats):
