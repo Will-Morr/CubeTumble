@@ -61,6 +61,18 @@ For a fixed `N`, the reachable `(L, H)` region is a **thin** band, only 0–3 mm
 
 **Consequence:** each leg is solved to the nearest band, and the residual, up to one pitch `P` along the leg, must come from corner slack. Corners are therefore part of the geometry fit, not just a turn.
 
+### 1.4 Self-centering divot, no side rails **[APPROVED]**
+
+Legs have no side walls. Rails added sliding friction and looked bad. Instead, each leg is exactly `s` wide and every arch is an asymmetric divot arch, ported from the working print `RollingCube/asymmetric_divot.py` (s = 5 mm, 0.5 mm offset).
+
+- At the two side edges the arch is the plain catenary, so valleys, chords, the solver and the 2D sim are unchanged.
+- At the centerline the arch's leading (downhill) half is squeezed toward the crest, so it ends `Dims.divot·s` short of the next valley at valley height. The default is 0.1·s (0.8 mm at s = 8), which keeps the tested ratio.
+- Each arch is the chain hull of edge → center → edge, as in the SCAD. The leading flank therefore carries a shallow V across the track, deepest at the center, and the trailing flank is plain.
+- The cube rides on the side edges. A cube that drifts sideways rests on the leading flank unevenly and yaws back toward the center.
+- Only the leading flank is recessed, because the tested cube rolled toward the recessed side. Running it the other way is untested.
+- Corners keep their slot walls (end, near and overspin wall). Those stop the cube, they don't guide it along a leg.
+- The 2D sim does not model lateral motion or yaw. Centering is validated by print only (`mesh.divot_arch`, `tests/test_divot.py`).
+
 ## 2. Corners
 
 At a 90° turn the cube leaves the last valley of segment `k`, drops into a slot, slides a short distance on a chute surface heading in the new direction, and lands in the first valley of segment `k+1` at tilt `θ_entry`.
@@ -105,7 +117,7 @@ Alternatives are listed in [docs/research.md](docs/research.md).
   - Where a leg passes under other parts it runs through a tunnel with a 45° pointed roof.
   - Overhangs are kept ≤ 45°, walls are at least 0.8 mm, and cube clearance is 0.3 mm per side.
   - `validate.overhangs()` and `validate.islands()` check the final mesh.
-- Sweep each leg's 2D profile laterally to the track width, add side walls/rails and a base, and union with corner chutes.
+- Build each leg `s` wide from divot arches (§1.4) on a solid body, with no side walls, and union it with the corner chutes.
 - Export STL/3MF. Libraries: `trimesh` + `manifold3d` for robust booleans. **[APPROVED]**
 - Later: generated support columns/frame, splitting into printable parts with alignment keys.
 
@@ -122,7 +134,7 @@ Alternatives are listed in [docs/research.md](docs/research.md).
 
 ```
 src/cubetumble/
-  profile.py    # arch tiles: chord ↔ sampled surface (plain, divot)
+  profile.py    # arch tiles: chord ↔ sampled surface (plain, divot centerline)
   segment.py    # 2D segment solver + feasibility maps
   corner.py     # chute model, offsets + slack
   path.py       # grid path planner

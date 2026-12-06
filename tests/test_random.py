@@ -14,8 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from build_random import DEMO, layout  # noqa: E402
 from build_spiral import C, spiral  # noqa: E402
 
-DEMO_ARCHES = [[3, 1, 2, 3, 1, 2], [1, 1, 1, 2, 3, 2, 1]]
-DEMO_ENDS = [[20.484212, 18.412677, 34.366213], [86.825296, 54.795635, 3.905404]]  # start chutes' virtual v_N
+# Pinned for DEMO with build_random's CHUTE and MAX_ARCHES (≤ 2 arches, floors 0.7–1.4·s; see build_random).
+DEMO_ARCHES = [[1, 1, 1, 1, 1, 2, 2, 2], [1, 2, 2, 2]]
+DEMO_ENDS = [[24.709762, 69.645004, 1.536903], [69.665166, 74.320874, 31.553433]]  # start chutes' virtual v_N
 
 
 @pytest.fixture(scope="module")

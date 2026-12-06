@@ -1,9 +1,11 @@
 """V-slot corner: the cube tips off a leg's end, drops into a slot, and restarts from rest in a 90° V.
 
 Frames, all relative to the incoming end valley v_N:
-  incoming plane (x', z): x' along the old heading. The leg's surface stops at edge E, `setback` mm before v_N,
-    over a vertical near wall. The cube pivots about E until square, then drops through a slot spanning
-    x' in [-setback, -setback + s + 2c]; a leaning overspin wall bounds it beyond.
+  incoming plane (x', z): x' along the old heading. The slot spans x' in [-setback, -setback + s + 2c] up to
+    the landing level z = -drop; above it both side walls flare outward by `flare` (near wall back, far wall
+    forward) for margin against a yawed or offset cube. The leg's surface stops at edge E on the near wall's
+    flared face (edge_setback mm before v_N). The cube pivots about E until square, then drops into the slot;
+    the far wall leans back over the slot above its knee (overspin wall).
   outgoing plane (u, z): u along the new heading, 0 at the slot's centerline. The floor descends
     at 45° + θ_entry toward the outgoing start valley V0, where it meets the first arch in a 90° V.
 """
@@ -20,14 +22,22 @@ from cubetumble.profile import rot
 @dataclass(frozen=True)
 class Chute:
     drop: tuple[float, float] = (0.3, 1.5)   # v_N to landing corner P
-    floor: tuple[float, float] = (0.0, 1.4)  # slide along the floor after the cube lands flat on it
+    # Slide along the floor after the cube lands flat on it. In 3D (research/corner_fitted.py) slides under
+    # 0.7·s often leave a real die out of phase with the first arch (it bridges a valley and stops), so the
+    # random generator only uses 0.7–1.4·s; the planner keeps the full range for side-length slack.
+    floor: tuple[float, float] = (0.0, 1.4)
     clearance: float = 0.3  # mm per side; slot and track width are s + 2·clearance
     # mm. The squared cube's back face then rests on a vertical wall instead of its corner on the arch's
     # end, whose 40° normal is what lets the cube wedge against the overspin wall (see wedge_poses).
     setback: float = 0.6
-    wall_angle: float = np.radians(10)  # overspin wall lean from vertical, back over the slot (> 0)
+    # Overspin wall lean from vertical, back over the slot (> 0). 10° plus the flare let a real die (μ ≈ 0.6,
+    # slightly larger than s) wedge between the near wall and the lean in 3D; 5° without flare does not.
+    wall_angle: float = np.radians(5)
     wall_height: float = 1.1  # above the squared cube's bottom; its far corner only drops after it is square
     wall_standoff: float | None = None  # mm, near wall to the overspin wall face at height s; None: s + clearance
+    # Both slot side walls lean outward by this above the landing level. Off: in 3D the flared near wall's
+    # upward normal supports a tumbling cube against the overspin wall (a wedge at μ ≈ 0.6).
+    flare: float = 0.0
 
     def mid(self, s):
         """x' of the slot's (and outgoing leg's) centerline."""
@@ -71,23 +81,71 @@ def edge(s, setback, theta_N):
     return pt(t), a * (1 - t)
 
 
-def square_bottom(s, chute, theta_N):
+def _flare(chute, drop):
+    return 0.0 if drop is None else np.tan(chute.flare)
+
+
+def _bottom(s, sb, theta_N):
+    e, l = edge(s, sb, theta_N)
+    return e[1] - l
+
+
+def edge_setback(s, chute, theta_N, drop=None):
+    """Setback of edge E. With a flare (drop given) the near wall is vertical from E down to the squared
+    cube's bottom corner B, so the cube squares up against it as with no flare, then flares down to the
+    landing level: E sits back by the flare's run over that height. drop=None: no flare."""
+    tf = _flare(chute, drop)
+    if not tf:
+        return chute.setback
+    a = s / 2
+    crest = -(rot(-theta_N) @ [-a * np.arcsinh(1.0), a * (np.sqrt(2) - 1)])[0]  # setback of the arch's top
+    gap = lambda sb: sb - chute.setback - max(_bottom(s, sb, theta_N) + drop, 0) * tf
+    return brentq(gap, chute.setback, crest * (1 - 1e-9))
+
+
+def near_wall_x(z, s, chute, theta_N, drop=None):
+    """x' of the near wall's inner face at heights z: -setback up to the landing level, flared up to the
+    squared cube's bottom corner, then vertical at edge E's setback."""
+    tf = _flare(chute, drop)
+    if not tf:
+        return np.full(np.shape(z), -chute.setback)
+    top = _bottom(s, edge_setback(s, chute, theta_N, drop), theta_N)
+    return -chute.setback - np.clip(np.asarray(z) + drop, 0, max(top + drop, 0)) * tf
+
+
+def square_bottom(s, chute, theta_N, drop=None):
     """(x', z) of the squared cube's back-bottom corner B: ℓ below E, since it pivots on its back face at E."""
-    e, l = edge(s, chute.setback, theta_N)
-    return np.array([-chute.setback, e[1] - l])
+    sb = edge_setback(s, chute, theta_N, drop)
+    return np.array([-sb, _bottom(s, sb, theta_N)])
 
 
-def back_wall(s, chute, theta_N):
-    """Inner face of the slot's back wall as (x', z) points [knee, top].
+def back_wall_line(s, chute, theta_N, drop=None):
+    """Inner face of the slot's far wall as (x', z) points [flare start, knee, top].
 
-    Vertical at x' = -setback + s + 2c below the knee, then leaning back over the slot. The lean passes
-    the standoff at the squared cube's top, so the wall stops its forward rotation as it becomes square.
+    Vertical at x' = -setback + s + 2c up to the landing level, flared outward above it (drop given), then
+    from the knee leaning back over the slot. The lean passes the standoff at the squared cube's top, so the
+    wall stops its forward rotation as it becomes square.
     """
-    b = square_bottom(s, chute, theta_N)
-    w, t = b[0] + s + 2 * chute.clearance, np.tan(chute.wall_angle)
+    b = square_bottom(s, chute, theta_N, drop)
+    w, t, tf = -chute.setback + s + 2 * chute.clearance, np.tan(chute.wall_angle), _flare(chute, drop)
     d = b[0] + (s + chute.clearance if chute.wall_standoff is None else chute.wall_standoff)
-    zt = b[1] + chute.wall_height * s
-    return np.array([[w, b[1] + s + (d - w) / t], [d - (zt - b[1] - s) * t, zt]])
+    zs, zt = b[1] + s, b[1] + chute.wall_height * s
+    knee = zs + (d - w) / t
+    zp = -drop if drop is not None else knee
+    if tf and knee > zp:  # the lean meets the flared part
+        knee = (d - w + zs * t + zp * tf) / (t + tf)
+    xk = w + max(knee - zp, 0) * tf
+    return np.array([[w, min(zp, knee)], [xk, knee], [d - (zt - zs) * t, zt]])
+
+
+def back_wall_x(z, line):
+    """x' of the far wall face at heights z, from back_wall_line."""
+    return np.interp(z, line[:, 1], line[:, 0], left=line[0, 0])
+
+
+def back_wall(s, chute, theta_N, drop=None):
+    """[knee, top] of the far wall (see back_wall_line)."""
+    return back_wall_line(s, chute, theta_N, drop)[1:]
 
 
 def held(contacts, center, mu):
@@ -104,21 +162,26 @@ def held(contacts, center, mu):
     return linprog(np.zeros(A.shape[1]), A_eq=A, b_eq=[0, 1, 0], bounds=(0, None)).status == 0
 
 
-def wedge_poses(s, chute, theta_N, n=25):
+def wedge_poses(s, chute, theta_N, n=25, drop=None):
     """[(contacts, center)] for poses with corner B on the near side and far top corner T on the back wall.
 
     B starts where the squared cube leaves it (at v_N when setback = 0, where the arch normal applies)
-    and slides down the near wall by up to the minimum drop; T is found by tilting the cube forward.
+    and slides down the near wall to the landing level (drop; None: the minimum drop, unflared walls);
+    T is found by tilting the cube forward.
     """
-    a, beta = s / 2, chute.wall_angle
-    b0 = square_bottom(s, chute, theta_N)
-    (w, knee), (xt, zt) = back_wall(s, chute, theta_N)
-    wall_x = lambda z: w + max(z - knee, 0) * (xt - w) / (zt - knee)
+    a, beta, f = s / 2, chute.wall_angle, np.arctan(_flare(chute, drop))
+    b0 = square_bottom(s, chute, theta_N, drop)
+    line = back_wall_line(s, chute, theta_N, drop)
+    (fx, fz), (w, knee), (xt, zt) = line
+    wall_x = lambda z: back_wall_x(z, line)
     phi = np.pi / 4 + theta_N
     up, lean = np.array([0.0, 1]), (-np.array([np.cos(beta), np.sin(beta)]), np.array([-np.sin(beta), np.cos(beta)]))
+    flared_far = (-np.array([np.cos(f), -np.sin(f)]), np.array([np.sin(f), np.cos(f)]))
+    flared_near = (np.array([np.cos(f), np.sin(f)]), np.array([-np.sin(f), np.cos(f)]))
     poses = []
-    for depth in np.linspace(0, chute.drop[0] * s, n):
-        B = b0 - [0, depth]
+    zl = -(drop if drop is not None else chute.drop[0] * s)
+    for depth in np.linspace(0, max(b0[1] - zl, 0), n):
+        B = np.array([float(near_wall_x(b0[1] - depth, s, chute, theta_N, drop)), b0[1] - depth])
         T = lambda d: B + rot(-d) @ [s, s]
         gap = lambda d: T(d)[0] - wall_x(T(d)[1])
         if gap(np.pi / 4) < 0:
@@ -128,8 +191,8 @@ def wedge_poses(s, chute, theta_N, n=25):
             continue
         on_edge = depth == 0 and chute.setback == 0
         near = ((np.array([np.sin(phi), np.cos(phi)]), np.array([-np.cos(phi), np.sin(phi)])) if on_edge
-                else (np.array([1.0, 0]), up))
-        far = lean if T(d)[1] > knee else (np.array([-1.0, 0]), up)
+                else flared_near if f and zl < B[1] < b0[1] - 1e-9 else (np.array([1.0, 0]), up))
+        far = lean if T(d)[1] > knee else flared_far if f and T(d)[1] > fz else (np.array([-1.0, 0]), up)
         poses.append(([(B, *near), (T(d), *far)], B + rot(-d) @ [a, a]))
     return poses
 

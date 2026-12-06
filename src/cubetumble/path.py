@@ -15,10 +15,10 @@ G = 9.81  # m/s²
 # Solid dimensions in mm unless noted. The planner needs them for clearance; mesh.py builds from them.
 @dataclass(frozen=True)
 class Dims:
-    wall: float = 2.4  # side wall thickness
-    wall_h: float = 0.5  # × s, side wall top above the valley line
+    wall: float = 2.4  # corner slot wall thickness (legs have no side walls)
+    wall_h: float = 0.5  # × s, corner end wall top above the valley line
+    divot: float = 0.1  # × s, self-centering divot: leading-flank recess at the leg centerline; 0 = plain
     base: float = 3.0  # solid below the valley line and V0 before the towers take over
-    chamfer: float = 1.5  # 45° lead-in on the inner top edge of side walls
     headroom: float = 0.5  # above the tumbling cube's top corner (s·√2) in a tunnel under another part
     roof: float = 1.2  # min solid between a tunnel's 45° roof ridge and the track above it
     plinth: float = 1.0  # × s, base plate top to the lowest part
@@ -51,7 +51,6 @@ class Leg:
     start: np.ndarray
     heading: np.ndarray
     seg: Segment
-    walls: tuple[float, float] | None = None  # (left, right) wall tops above the valley line, mm; None: Dims.wall_h
 
     def world(self, pts):
         """(along, z) points of the leg's vertical plane → 3D."""

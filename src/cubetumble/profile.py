@@ -12,20 +12,29 @@ def rot(phi):
     return np.array([[c, -s], [s, c]])
 
 
-def arch_local(s, n=101):
-    """One inverted-catenary arch, valleys at (±x0, -a√2)."""
+def arch_local(s, n=101, recess=0.0):
+    """One inverted-catenary arch, valleys at (±x0, -a√2).
+
+    recess > 0 gives the self-centering divot's centerline profile: the leading (downhill, x > 0) half is
+    squeezed toward the crest so it ends recess mm short of the right valley, at valley height. The track's
+    side edges keep the plain profile, so the valleys, chords and solver are unchanged.
+    """
     a = s / 2
-    x = np.linspace(-1, 1, n) * a * np.arcsinh(1.0)
-    return np.column_stack([x, -a * np.cosh(x / a)])
+    x0 = a * np.arcsinh(1.0)
+    x = np.linspace(-1, 1, n) * x0
+    z = -a * np.cosh(x / a)
+    return np.column_stack([np.where(x > 0, x * (x0 - recess) / x0, x), z])
 
 
-# Hook for profile variants (e.g. a self-centering divot): replace arch_local.
-# Variants must keep valleys at (±x0, -a√2) so chords, and the solver, stay unchanged.
-def arch_world(theta, s, valley, n=101):
+def to_world(pts, theta, s, valley):
+    """Arch-local points (left valley at (-x0, -a√2)) → tilted downhill by theta, left valley at valley."""
+    a = s / 2
+    return (np.asarray(pts) - [-a * np.arcsinh(1.0), -a * np.sqrt(2)]) @ rot(-theta).T + valley
+
+
+def arch_world(theta, s, valley, n=101, recess=0.0):
     """Arch tilted downhill by theta, starting at the given left valley."""
-    a = s / 2
-    pts = arch_local(s, n) - [-a * np.arcsinh(1.0), -a * np.sqrt(2)]
-    return pts @ rot(-theta).T + valley
+    return to_world(arch_local(s, n, recess), theta, s, valley)
 
 
 def valleys(tilts, s, start=(0.0, 0.0)):

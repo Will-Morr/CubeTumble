@@ -12,7 +12,7 @@ from trimesh.intersections import mesh_plane
 from build_spiral import C, LIP, ROOT, printability
 from cubetumble import corner, render
 from cubetumble.corner import Chute
-from cubetumble.mesh import _box, _xz, build, floor_z, leg_solid
+from cubetumble.mesh import _box, build, floor_z, leg_solid
 from cubetumble.path import Dims, Leg, Track, liftoff_speed, plan
 from cubetumble.profile import pitch, rot, valleys
 from cubetumble.segment import Segment, endpoint
@@ -21,11 +21,7 @@ from cubetumble.sim import Params, roll, simulate
 S = C.s
 TILTS = [0, 4, 6, 8, 10, 12, 15]
 SLOPES = [(8, 14), (8, 5)]  # 6 arches, then 4
-CREST = S / 2 * (np.sqrt(2) - 1)  # arch top above the valley line
-FRONT = CREST + 1.5  # camera-side wall top above the valley line, mm
-BACK = 1.2 * S
-NOTCH = 1.2  # depth of the 90° V cut into the back wall's top at every valley
-FLANGE, DEBOSS, TEXT = 8.0, 0.6, 5.0  # mm; label plate in front of the camera-side wall
+FLANGE, DEBOSS, TEXT = 8.0, 0.6, 5.0  # mm; label plate on the camera side of the track
 CORNER_FLOOR = 0.7  # × s, the spiral's shortest floor slide, which sets the low end of the μ window
 MUS = [0.6, 0.8, 1.0, 1.2]
 BED, GAP = 220.0, 5.0
@@ -43,36 +39,30 @@ def finish(solids, label, xy, z, size=TEXT, cuts=()):
 
 
 def straight_track(tilts_deg):
-    """One leg along +x from valley 0 at the origin; camera on -y, so the right wall is the low one."""
+    """One leg along +x from valley 0 at the origin; camera on -y."""
     tilts = np.radians(tilts_deg)
     seg = Segment(*endpoint(tilts, S), tilts, "coupon")
-    return Track(C, Chute(), Dims(), [], [Leg(np.zeros(3), np.array([1.0, 0]), seg, (BACK, FRONT))], LIP)
+    return Track(C, Chute(), Dims(), [], [Leg(np.zeros(3), np.array([1.0, 0]), seg)], LIP)
 
 
 def straight(tilts_deg, label):
     """Start pocket (the V-slot floor's slope, so the cube rests in the valley state), the leg, a drop-off lip."""
     track = straight_track(tilts_deg)
-    leg, d, cl = track.legs[0], track.dims, track.chute.clearance
+    leg, d = track.legs[0], track.dims
     v = valleys(leg.seg.tilts, S)
     lead = (S + 1) * np.cos(corner.floor_angle(leg.seg.tilts[0]))
-    zf, u0 = v[-1, 1] - d.base, S / 2 + cl
+    zf = v[-1, 1] - d.base
     solids = [leg_solid(leg, track, zf, LIP, lead)]
-    x0, x1, y0 = -lead - 1, v[-1, 0] + LIP + 1, -u0 - d.wall - FLANGE
-    solids.append(_box(x0, x1, y0, u0 + d.wall + 1, zf - d.plate, zf))
-    notches = [_xz([[x - NOTCH - S, z + BACK + S], [x, z + BACK - NOTCH], [x + NOTCH + S, z + BACK + S]],
-                   u0 - 0.1, u0 + d.wall + 0.1) for x, z in v]
-    return finish(solids, label, (x0 + 2, y0 + 1.5), zf, cuts=notches)
+    x0, x1, y0 = -lead - 1, v[-1, 0] + LIP + 1, -S / 2 - FLANGE
+    solids.append(_box(x0, x1, y0, S / 2 + 1, zf - d.plate, zf))
+    return finish(solids, label, (x0 + 2, y0 + 1.5), zf)
 
 
 def corner_track():
     """Start chute, 3 arches at θ_entry, the V-slot corner (right turn), 3 arches, drop-off."""
     ch, th = Chute(), C.theta_entry
     run = 3 * pitch(S) * np.cos(th) + corner.offset(0, CORNER_FLOOR * S, S, th, ch)[1]
-    track = plan((0, 0, 0), (1, 0), ["R"], [run + ch.mid(S), run + LIP], C, lip=LIP)
-    # Camera on -y for leg 0 and on +x (outside of the turn) for leg 1: lower those walls.
-    wh = track.dims.wall_h * S
-    track.legs[0].walls, track.legs[1].walls = (wh, FRONT), (FRONT, wh)
-    return track
+    return plan((0, 0, 0), (1, 0), ["R"], [run + ch.mid(S), run + LIP], C, lip=LIP)
 
 
 def corner_coupon():
@@ -167,10 +157,9 @@ def render_coupons(meshes, placed, path):
            title=f"Plate on a {BED:g} × {BED:g} mm bed (color: height)")
 
     ax = fig.add_subplot(2, 2, 2)
-    m, d = meshes["tilt_08"], Dims()
-    u = S / 2 + Chute().clearance + d.wall / 2
-    for y, col, lab in [(u, render.TRACK, "back wall, notch per valley"), (0, render.CUBE, "track"),
-                        (-u, render.ACCENT, "camera-side wall")]:
+    m = meshes["tilt_08"]
+    for y, col, lab in [(S / 2 - 0.01, render.TRACK, "side edge: plain catenary"),
+                        (0, render.ACCENT, f"centerline: divot, leading flank {Dims().divot * S:.1f} mm short")]:
         segs = mesh_plane(m, [0, 1, 0], [0, y, 0])
         ax.add_collection(LineCollection(segs[:, :, [0, 2]], color=col, lw=1, label=lab))
     th = np.radians(8)

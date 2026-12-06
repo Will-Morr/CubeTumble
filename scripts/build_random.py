@@ -8,17 +8,27 @@ import numpy as np
 from animate_spiral import animate
 from build_spiral import C, LIP, ROOT, printability
 from cubetumble import render
+from cubetumble.corner import Chute
 from cubetumble.generate import random_layout
 from cubetumble.mesh import build
 from cubetumble.path import crossings
 from cubetumble.sim import Params, simulate
 
-DEMO = 1
+DEMO = 12  # two interwoven tracks under the 3D-robust corner settings below (seed 1 was the demo before them)
 REGION, Z_TOP = 12, 8  # × s: start and footprint square, start height range
 
 
-def layout(seed, paths=2, s=C.s):
-    return random_layout(seed, paths, replace(C, s=s), LIP * s / C.s, region=REGION * s, z_top=Z_TOP * s)
+# Corners and legs that a real die (research/corner_fitted.py, the filmed Dice2: μ ≈ 0.6, 16.16 mm on s = 16) passes
+# in 3D. Single-corner MuJoCo runs: floor slides under 0.7·s often leave the die out of phase with the first arch (it
+# bridges a valley and stops); with 0.7–1.3·s a corner followed by 1 arch passes 38/40, 2 arches 30/40, 3 arches 11/40.
+CHUTE = Chute(floor=(0.7, 1.4))
+MAX_ARCHES = 2
+
+
+def layout(seed, paths=2, s=C.s, region=REGION, z_top=Z_TOP, legs=(4, 8), **kw):
+    """kw: generate.grow options, e.g. check (an extra per-track test such as a 3D sim)."""
+    return random_layout(seed, paths, replace(C, s=s, max_arches=MAX_ARCHES), LIP * s / C.s, region=region * s,
+                         z_top=z_top * s, legs=legs, **{"chute": CHUTE, **kw})
 
 
 def summary(tracks, trajs, m):
@@ -52,14 +62,18 @@ def main():
     ap.add_argument("--seed", type=int, default=DEMO)
     ap.add_argument("--paths", type=int, default=2)
     ap.add_argument("--s", type=float, default=C.s)
+    ap.add_argument("--region", type=float, default=REGION, help="× s, start and footprint square")
+    ap.add_argument("--z-top", type=float, default=Z_TOP, help="× s, start height range")
+    ap.add_argument("--legs", type=int, nargs=2, default=(4, 8), help="min and max legs per track")
+    ap.add_argument("--name", help="output name; default random_<seed>_s<s>")
     a = ap.parse_args()
     renders, out, models = ROOT / "docs" / "renders", ROOT / "out", ROOT / "models"
     for d in (renders, out, models):
         d.mkdir(exist_ok=True)
-    tracks, stats = layout(a.seed, a.paths, a.s)
+    tracks, stats = layout(a.seed, a.paths, a.s, a.region, a.z_top, tuple(a.legs))
     print(f"generator: {dict(stats)}")
     m = build(*tracks)
-    name = f"random_{a.seed}_s{a.s:g}"
+    name = a.name or f"random_{a.seed}_s{a.s:g}"
     for d in (out, models):
         m.export(d / f"{name}.stl")
     p = Params()

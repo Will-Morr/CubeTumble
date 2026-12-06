@@ -50,11 +50,16 @@ def _reject(track, others, region, final):
     return "fall" if bad[0][0] == "fall" else "cross" if bad[0][1][0] != bad[0][2][0] else "self"
 
 
-def grow(rng, others, c, lip, region, z_top, legs=(4, 8), tries=6, budget=150, stats=None):
+def grow(rng, others, c, lip, region, z_top, legs=(4, 8), tries=6, budget=150, stats=None, check=None,
+         chute=Chute()):
     """One track that clears `others`: random start in [0, region]² × [0, z_top] and heading,
     random leg count, L/R turns and runs. A leg is retried `tries` times before the previous one is
-    dropped; after `budget` failed legs the track restarts from a new start."""
-    chute, stats = Chute(), Counter() if stats is None else stats
+    dropped; after `budget` failed legs the track restarts from a new start.
+
+    chute: corner design; runs use its whole floor range.
+    check: optional extra test of each partial track after the 2D sim, e.g. a 3D contact sim with a
+    measured cube (research/corner_fitted.py); returns True when the cube reaches the end."""
+    stats = Counter() if stats is None else stats
     mid = chute.mid(c.s)
     for _ in range(50):
         start = np.r_[rng.uniform(0, region, 2), rng.uniform(0, z_top)]
@@ -75,6 +80,8 @@ def grow(rng, others, c, lip, region, z_top, legs=(4, 8), tries=6, budget=150, s
                 # Simulate the track so far: a later corner replaces this drop-off, earlier legs stay valid.
                 if why is None and simulate(track).outcome != "finished":
                     why = "sim"
+                if why is None and check is not None and not check(track):
+                    why = "check"
             if why:
                 stats[why] += 1
                 fails, streak = fails + 1, streak + 1

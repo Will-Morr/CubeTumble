@@ -6,23 +6,23 @@ These coupons calibrate μ for the 8 mm cube and check the sim against video. Bu
 
 ## Coupons
 
-All coupons use s = 8 mm, the sculpture's 0.3 mm clearance and 2.4 mm walls, and print flat with no supports.
+All coupons use s = 8 mm and print flat with no supports. The legs have no side walls. They are exactly s wide, with the self-centering divot on every arch (see ARCHITECTURE.md §1.4), so the coupons measure the same rolling surface the sculpture uses.
 
 | file | what | size (mm) |
 |---|---|---|
-| `tilt_00` … `tilt_15` | 8 arches at θ = 0, 4, 6, 8, 10, 12, 15° | 62–66 × 22 × 20–33 |
-| `slope_08_14` | 6 arches at 8°, then 4 at 14° (+6°, steepening) | 78 × 22 × 32 |
-| `slope_08_05` | 6 arches at 8°, then 4 at 5° (−3°, flattening) | 79 × 22 × 27 |
+| `tilt_00` … `tilt_15` | 8 arches at θ = 0, 4, 6, 8, 10, 12, 15° | 62–66 × 17 × 11–27 |
+| `slope_08_14` | 6 arches at 8°, then 4 at 14° (+6°, steepening) | 78 × 17 × 25 |
+| `slope_08_05` | 6 arches at 8°, then 4 at 5° (−3°, flattening) | 79 × 17 × 21 |
 | `corner` | start chute → 3 arches at 10° → V-slot corner (right turn) → 3 arches → drop-off | 50 × 46 × 56 |
 | `cube` | 8 mm test cube, 0.2 mm 45° edge chamfer | 8 × 8 × 8 |
 
 Features of the straight coupons:
 - **Start pocket:** a ramp at 45° + θ ending in valley 0, the same slope as the V-slot floor. A cube set on the ramp sits in the valley state, which is the state the start threshold refers to.
-- **Camera-side wall** (−y, the label side) is 1.5 mm above the arch crests. The **back wall** is 1.2·s tall, with a 1.2 mm V notch above every valley.
-- **Notch spacing** is P·cosθ = 7.05·cosθ mm, so the notches double as a scale in the video.
+- **No walls:** with nothing beside the track, the camera sees every valley contact directly, and any sideways drift shows up in the video.
+- **Valley spacing** is P·cosθ = 7.05·cosθ mm, so the valleys double as a scale in the video.
 - **Drop-off:** a 1.5 mm lip after the last valley.
 
-On the corner coupon, the walls facing the camera are lowered to the same height: the right wall of the incoming leg and the outside wall of the outgoing leg. Its floor slide is 0.7·s, the shortest one in the spiral, so it shows the narrowest μ window.
+On the corner coupon, only the V-slot keeps its walls (end wall, near wall and overspin wall). Its floor slide is 0.7·s, the shortest one in the spiral, so it shows the narrowest μ window.
 
 ## Print
 
@@ -32,9 +32,9 @@ On the corner coupon, the walls facing the camera are lowered to the same height
 
 ## Film
 
-- Film from the side, looking at the low wall. The camera should sit about 10° above the track so the valley contact is visible over the wall.
+- Film from the side (−y, the label side), about 10° above the track. A second camera looking down the track shows sideways drift and yaw.
 - Use phone slow-motion at 120–240 fps. At 240 fps a 300 mm/s cube covers one arch in about 5 frames.
-- Put a ruler in the frame at track depth. The notches also give a scale: 7.05·cosθ mm per valley.
+- Put a ruler in the frame at track depth. The valleys also give a scale: 7.05·cosθ mm per valley.
 - Lock the exposure and use bright, even light. Do 5 runs per coupon per cube.
 - For the corner coupon, film from outside the turn and from above (about 30°), because the overspin wall hides the slot.
 
@@ -43,7 +43,7 @@ On the corner coupon, the walls facing the camera are lowered to the same height
 | coupon | measure |
 |---|---|
 | `tilt_00` as a tilt table | Set it on a shim or a hinged board with an angle gauge or phone inclinometer. Put the cube in the pocket and raise the angle slowly until the cube starts on its own. That angle is θ_start. Repeat 5 times. |
-| tilt series | From rest in the pocket, record whether the cube starts. If it starts, record the frame at each notch: v1→v8 time, and speed over the last arch (P / Δt). Note the first visible hop or gap under the cube (lift-off) and any slip, where the corner creeps in a valley. |
+| tilt series | From rest in the pocket, record whether the cube starts. If it starts, record the frame at each valley: v1→v8 time, and speed over the last arch (P / Δt). Note the first visible hop or gap under the cube (lift-off) and any slip, where the corner creeps in a valley. Note how far the cube drifts sideways by the lip. |
 | `slope_08_14` | Look for a hop at valley 6, the +6° pivot. |
 | `slope_08_05` | Compare the arch times after valley 6 with those on `tilt_08`. A slow-down means the flattening impact costs speed. |
 | `corner` | Drop the cube square into the start chute. Record any wedging at the overspin wall, whether the landing on the floor slides or pivots, whether the cube is caught in the V or stalls on the floor, and the time from the drop to the lip. |

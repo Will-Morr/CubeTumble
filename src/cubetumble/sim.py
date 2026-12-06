@@ -6,7 +6,8 @@ Units mm, s; mass cancels. Assumptions:
 - Friction demand above μ_s while climbing out of a valley is a stall: the corner stays wedged in the V.
   Above μ_s past the apex is only marked as a slip (the corner reaches the next V slightly early).
 - Lift-off (N < 0) on a leg ends the run. Flattening valleys (Δθ < 0) are passed instantly.
-- Tip-off: the leg ends at edge E (Chute.setback before v_N); the cube pivots on its face at E until square.
+- Tip-off: the leg ends at edge E (corner.edge_setback before v_N); the cube pivots on its face at E until square.
+  Flared slot walls guide the dropping cube to the slot's centerline (as the lateral drift below).
   After a lift-off, a ballistic flight checks whether the far top corner clears the overspin wall (vault).
 - Overspin wall: hit when the cube is square; spin reverses with restitution e and the cube rocks about E
   until it dies out, then drops from rest. Wedging against the wall is checked statically (corner.held).
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.integrate import solve_ivp
 
-from cubetumble.corner import back_wall, edge, floor_angle, held, landing, square_bottom, wedge_poses
+from cubetumble.corner import back_wall, edge, edge_setback, floor_angle, held, landing, square_bottom, wedge_poses
 from cubetumble.path import G, liftoff_speed, up
 from cubetumble.profile import rot, valleys
 
@@ -188,13 +189,15 @@ def simulate(track, p=Params()):
         name = "start chute" if k == 0 else f"corner {k}"
         plane = (cor.end + up(ch.mid(s) * cor.h_in), cor.h_out)  # outgoing frame (u, z), z = 0 at v_N
         P, V0 = landing(cor.drop, cor.floor, s, th_e)
-        z0 = square_bottom(s, ch, track.legs[k - 1].seg.tilts[-1])[1] if k else 0.0
+        z0 = square_bottom(s, ch, track.legs[k - 1].seg.tilts[-1], cor.drop)[1] if k else 0.0
+        # Square cube's offset from the slot's centerline along h_in: against the near wall (at E when flared).
+        x0 = cl + (edge_setback(s, ch, track.legs[k - 1].seg.tilts[-1], cor.drop) - ch.setback if k else 0.0)
 
         # Free fall of the square cube onto P, drifting off the near wall onto the outgoing centerline.
         tf = np.sqrt(2 * (cor.drop + z0) / p.g)
         ts = np.append(np.arange(0, tf, p.dt), tf)
         run.add(plane, ts, np.column_stack([0 * ts, a + z0 - p.g * ts**2 / 2]), 0 * ts, p.g * ts, 0.0, "fall",
-                shift=-cl * (1 - ts / tf)[:, None] * up(cor.h_in))
+                shift=-x0 * (1 - ts / tf)[:, None] * up(cor.h_in))
         run.event("land", name)
 
         geom = _pivot(P, r)
@@ -226,7 +229,8 @@ def simulate(track, p=Params()):
         run.event("catch", name)
         lplane, tilts = (leg.start, leg.heading), leg.seg.tilts
         last = k == len(track.legs) - 1
-        e, l = edge(s, ch.setback, tilts[-1])
+        nd = None if last else track.corners[k + 1].drop
+        e, l = edge(s, edge_setback(s, ch, tilts[-1], nd), tilts[-1])
         qd = _roll(run, lplane, tilts, qd, f"leg {k}", np.pi / 4 if last else np.arctan(1 - l / a))
         if qd is None:
             return run.done()
@@ -265,17 +269,17 @@ def simulate(track, p=Params()):
             j = np.argmax(N <= 0)
             run.event("lift-off", f"{nxt}, tip-off", run.t - ts[-1] + ts[j])
             # Ballistic from lift-off until the far top corner reaches the overspin wall.
-            (xw, knee), (xt, zt) = back_wall(s, ch, thN)
+            (xw, knee), (xt, zt) = back_wall(s, ch, thN, nd)
             tt = np.arange(0, 0.2, 1e-4)
             cf = geom[0](al[j]) + np.outer(tt, geom[1](al[j]) * ald[j]) - np.outer(p.g * tt**2 / 2, [0, 1])
             T = cf - vN + np.einsum("kij,j->ki", rot(al[j] - al_sq + ald[j] * tt).transpose(2, 0, 1), [a, a])
             hit = np.argmax(T[:, 0] >= xw + np.maximum(T[:, 1] - knee, 0) * (xt - xw) / (zt - knee))
-            zb = square_bottom(s, ch, thN)[1]
+            zb = square_bottom(s, ch, thN, nd)[1]
             run.event("wall hit", f"{nxt}, far corner {T[hit, 1] - zb:.2f} mm up, wall {zt - zb:.2f} mm")
             if T[hit, 1] > zt:
                 run.event("vault", f"{nxt}, overspin wall")
                 return run.done()
-        if any(held(cs, ctr, p.mu_s) for cs, ctr in wedge_poses(s, ch, thN)):
+        if any(held(cs, ctr, p.mu_s) for cs, ctr in wedge_poses(s, ch, thN, drop=nd)):
             run.event("jam", f"{nxt}, overspin wall")
             return run.done()
         w = ald[-1]
