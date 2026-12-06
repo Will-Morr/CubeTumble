@@ -7,7 +7,7 @@ import numpy as np
 from cubetumble import corner
 from cubetumble.corner import Chute
 from cubetumble.profile import chain, pitch, valleys
-from cubetumble.segment import DEFAULT, Constraints, Segment, radial_limits, solve_n
+from cubetumble.segment import DEFAULT, Constraints, Segment, endpoint, radial_limits, ramp_tilts, solve_n
 
 G = 9.81  # m/s²
 
@@ -86,8 +86,15 @@ def _fit(run, c, chute):
     """Leg segment and preceding floor slide so that V0's u-offset + leg run = run."""
     s, P, th = c.s, pitch(c.s), c.theta_entry
     u = lambda f: corner.offset(0, f, s, th, chute)[1]
-    f_lo, f_hi = np.multiply(chute.floor, s)
+    f_lo, f_hi = (0.0, 0.0) if chute.crest else np.multiply(chute.floor, s)
     L_lo, L_hi = run - u(f_hi), run - u(f_lo)
+    if c.theta_cruise is not None:  # ramp legs: fixed tilts per N, the corner takes up the rest (crest: nothing)
+        for N in range(1, (c.max_arches or int(L_hi / P) + 1) + 1):
+            tilts = ramp_tilts(N, c)
+            L, H = endpoint(tilts, s)
+            if L_lo - 1e-6 <= L <= L_hi + 1e-6:  # capped by max_arches only (see generate.random_run)
+                return corner.floor_for(run - L, s, th, chute), Segment(L, H, tilts, "ramp")
+        raise ValueError(f"no ramp leg fits run {run:.2f} mm: needs leg L in [{L_lo:.2f}, {L_hi:.2f}]")
     spread = (c.theta_max - c.theta_min) / 2
     best = None
     for N in range(1, (c.max_arches or int(L_hi / P) + 1) + 1):
@@ -110,7 +117,7 @@ def _fit(run, c, chute):
             continue
         cost = abs(np.arctan2(seg.H, seg.L) - th)
         if best is None or cost < best[0]:
-            best = (cost, corner.floor_for(run - seg.L, s, th), seg)
+            best = (cost, corner.floor_for(run - seg.L, s, th, chute), seg)
     if best is None:
         raise ValueError(f"no leg fits run {run:.2f} mm: needs leg L in [{L_lo:.2f}, {L_hi:.2f}] with "
                          f"N <= {c.max_arches} and below lift-off speed; lattice runs are N·{P * np.cos(th):.2f}. "

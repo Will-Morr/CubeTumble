@@ -7,16 +7,16 @@ import pytest
 from cubetumble.generate import problems
 from cubetumble.mesh import build
 from cubetumble.path import crossings, plan
-from cubetumble.sim import simulate
 from cubetumble.validate import islands, overhangs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research"))
 from build_random import DEMO, layout  # noqa: E402
 from build_spiral import C, spiral  # noqa: E402
 
-# Pinned for DEMO with build_random's CHUTE and MAX_ARCHES (≤ 2 arches, floors 0.7–1.4·s; see build_random).
-DEMO_ARCHES = [[1, 1, 1, 1, 1, 2, 2, 2], [1, 2, 2, 2]]
-DEMO_ENDS = [[24.709762, 69.645004, 1.536903], [69.665166, 74.320874, 31.553433]]  # start chutes' virtual v_N
+# Pinned for DEMO with build_random's C and CHUTE (crest corners, ramp legs of 4–8 arches; see build_random).
+DEMO_ARCHES = [[8, 8, 5, 6, 4, 5, 4], [7, 4, 5, 6, 5, 5, 8, 4]]
+DEMO_ENDS = [[286.20015, 221.506859, 31.744997], [235.17312, 121.87047, 113.123414]]  # start chutes' virtual v_N
 
 
 @pytest.fixture(scope="module")
@@ -50,5 +50,25 @@ def test_demo_mesh_watertight_and_printable(demo):
     assert islands(m) == []
 
 
-def test_demo_paths_finish(demo):
-    assert [simulate(tr).outcome for tr in demo] == ["finished"] * len(demo)
+def test_demo_legs_have_at_least_four_arches(demo):
+    assert min(leg.seg.N for tr in demo for leg in tr.legs) >= 4
+    for seed in range(3):
+        tracks, _ = layout(seed + 20)
+        assert min(leg.seg.N for tr in tracks for leg in tr.legs) >= 4
+
+
+def test_demo_paths_finish_in_3d(demo):
+    """The 2D sim does not model crest chutes: every demo track must finish in MuJoCo with the fitted die."""
+    import corner_fitted as CF
+
+    cube = CF.Cube(16.16, 5.342, 0.8, 0.61, 4.79e-4, 3.24, 5e-5)  # Dice2, footage fit (models/mujoco)
+    for tr in demo:
+        t, P, R, V = CF.run(tr, cube, t_max=1.5 + 0.6 * len(tr.legs))
+        assert CF.reach(tr, t, P, R) == "pass"
+
+
+def test_tracks_only_build_has_no_towers(demo):
+    from cubetumble.mesh import build_tracks
+
+    tracks_only, solid = build_tracks(*demo), build(*demo)
+    assert tracks_only.volume < 0.5 * solid.volume

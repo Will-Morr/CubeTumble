@@ -21,6 +21,10 @@ class Constraints:
     theta_min: float = np.radians(2)
     theta_max: float = np.radians(15)
     max_arches: int | None = None  # the cube accelerates every arch and lifts off, so legs need a cap
+    min_arches: int = 1  # random generator: shorter legs (quick reversals) are a failure risk in a real print
+    # Ramp legs: θ_entry on the first arch, then down by `ramp` per valley to theta_cruise (planner, generator).
+    theta_cruise: float | None = None
+    ramp: float = np.radians(2)
 
 
 DEFAULT = Constraints()
@@ -36,6 +40,11 @@ class Segment:
     @property
     def N(self):
         return len(self.tilts)
+
+
+def ramp_tilts(N, c):
+    """Tilts of an N-arch ramp leg: θ_entry, then down by c.ramp per valley to c.theta_cruise."""
+    return np.maximum(c.theta_entry - c.ramp * np.arange(N), c.theta_cruise)
 
 
 def endpoint(tilts, s):

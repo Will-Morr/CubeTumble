@@ -94,6 +94,14 @@ def divot_arch(theta, s, valley, recess, n=101, sink=0.5):
     return [Manifold.hull_points(np.vstack([face(0, -a), mid])), Manifold.hull_points(np.vstack([mid, face(0, a)]))]
 
 
+def crest_start(track, theta):
+    """Along-leg distance from V0 to the first arch's top P, where a crest chute's cube lands (see corner.crest_v0)."""
+    s, ch = track.c.s, track.chute
+    drop = ch.drop[0] * s
+    p = corner.crest_point(drop) - [s / 2 * np.tan(theta), 0.0]
+    return float(p[0] - corner.crest_v0(drop, s, theta, ch.crest_lead)[0])
+
+
 def leg_pieces(leg, track, z_floor=None, lip=0.0, lead=0.0):
     """Convex world-frame pieces of a leg: bed exactly s wide with no side walls.
 
@@ -112,6 +120,9 @@ def leg_pieces(leg, track, z_floor=None, lip=0.0, lead=0.0):
     if not lip:  # corner: the last arch stops at edge E, where the cube tips off
         cut = _box(-1e3, top[-1, 0], -s, s, -1e3, 1e3)
         arches[-1] = [m ^ cut for m in arches[-1]]
+    if track.chute.crest:  # the cube lands on the first arch's top P: the flank behind it is never touched
+        cut = _box(crest_start(track, tilts[0]), 1e3, -s, s, -1e3, 1e3)
+        arches[0] = [m ^ cut for m in arches[0]]
     return [_world(m, leg.start, leg.heading) for m in body + [m for a in arches for m in a]]
 
 
@@ -138,12 +149,20 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     s, cl, zN = c.s, ch.clearance, cor.end[2]
     sigma = np.dot(cor.h_in, (-cor.h_out[1], cor.h_out[0]))
     half, outer, mid = s / 2 + cl, s / 2 + cl + d.wall, ch.mid(s)
-    (vu, vz) = corner.landing(cor.drop, cor.floor, s, c.theta_entry)[1]
-    zv = zN + vz
+    _, (ku, kz), (vu, vz) = corner.floor_line(cor.drop, cor.floor, s, c.theta_entry, ch)
+    zv, zk = zN + vz, zN + kz
     zb = z_floor if z_floor is not None else zv - d.base
     xe, xs = -outer, max(outer, vu)
-    tan = np.tan(corner.floor_angle(c.theta_entry))
-    floor = _hull_xz([[xe, zv + (vu - xe) * tan], [vu, zv], [vu + 1, zv], [vu + 1, zb], [xe, zb]], -outer, outer)
+    # Above the kink K at the chute angle, below it at 45° + θ_entry into V0: two convex pieces (a concave bend).
+    tan = (zk - zv) / (vu - ku) if vu - ku > 1e-9 else np.tan(corner.floor_angle(c.theta_entry))
+    tan_c = np.tan(ch.chute_angle) if ch.chute_angle is not None else tan
+    ku = min(max(ku, xe), vu)
+    zk = zv + (vu - ku) * tan
+    if ch.crest:  # no floor: the leg's first arch starts at V0 under the slot; a block fills in behind it
+        floor = [_box(xe, vu + 1, -outer, outer, zb, zv)]
+    else:
+        floor = [_hull_xz([[xe, zk + (ku - xe) * tan_c], [ku, zk], [ku, zb], [xe, zb]], -outer, outer)] if ku > xe else []
+        floor.append(_hull_xz([[ku, zk], [vu, zv], [vu + 1, zv], [vu + 1, zb], [ku, zb]], -outer, outer))
     end_wall = _box(xe, -half, -outer, outer, zb, zN + d.wall_h * s)
     # Near wall under the incoming leg's end: vertical, flared above the landing level, vertical again from
     # the squared cube's bottom corner up to edge E (corner.near_wall_x). Start chutes have no incoming leg.
@@ -154,11 +173,12 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     near = _hull_yz([[sigma * (x - mid), z + zN] for x, z in near], xe, xs)
     # Far wall: vertical, flared above the landing level up to the knee, then leaning over the slot.
     (wf, zf0), (w, knee), (xt, zt) = corner.back_wall_line(s, ch, theta_N, drop)
-    back = [[[wf, zb - zN], [w + d.wall, zb - zN], [w + d.wall, knee], [w, knee], [wf, min(zf0, knee)]],
-            [[w, knee], [w + d.wall, knee], [w + d.wall, zt], [xt, zt]]]
+    back = [[[wf, zb - zN], [w + d.wall, zb - zN], [w + d.wall, knee], [w, knee], [wf, min(zf0, knee)]]]
+    if zt - knee > 1e-9:  # a vertical wall (wall_angle 0) has no lean
+        back.append([[w, knee], [w + d.wall, knee], [w + d.wall, zt], [xt, zt]])
     back = [_hull_yz([[sigma * (x - mid), z + zN] for x, z in p], xe, xs) for p in back]
     origin = np.r_[cor.end[:2] + mid * cor.h_in, 0]
-    return [_world(m, origin, cor.h_out) for m in (floor, end_wall, near, *back)]
+    return [_world(m, origin, cor.h_out) for m in (*floor, end_wall, near, *back)]
 
 
 def corner_solid(cor, track, z_floor, theta_N, k_in=None):
@@ -203,4 +223,17 @@ def build(*tracks):
     solids = [p.warp_batch(lambda v: np.round(v, 6)) for p in [*parts.values(), plate]]
     mesh = Manifold.batch_boolean(solids, OpType.Add).to_mesh64()
     # manifold3d output is already clean; trimesh processing would merge near-coincident vertices into holes
+    return trimesh.Trimesh(mesh.vert_properties[:, :3], mesh.tri_verts, process=False)
+
+
+def build_tracks(*tracks, plate=True):
+    """Just the tracks: every leg and chute as free-standing pieces (contact_pieces, d.base of solid under
+    each), no towers down to the plate, plus the base plate under them (where dropped cubes land).
+    For renders and sims of the running surfaces; build() is the printable, self-supporting part."""
+    pieces = [p for tr in tracks for p in contact_pieces(tr)]
+    if plate:
+        b, m, d = np.vstack([boxes(t) for t in tracks]), 0.5 * tracks[0].c.s, tracks[0].dims
+        zf = floor_z(*tracks)
+        pieces.append(_box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m, zf - d.plate, zf))
+    mesh = Manifold.batch_boolean([p.warp_batch(lambda v: np.round(v, 6)) for p in pieces], OpType.Add).to_mesh64()
     return trimesh.Trimesh(mesh.vert_properties[:, :3], mesh.tri_verts, process=False)

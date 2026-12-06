@@ -5,10 +5,10 @@ from collections import Counter
 import numpy as np
 
 from cubetumble import corner
-from cubetumble.corner import Chute
+from cubetumble.corner import CREST
 from cubetumble.mesh import floor_z
 from cubetumble.path import boxes, crossings, exit_speed, fall_zone, liftoff_speed, plan, tunnel_height
-from cubetumble.profile import pitch
+from cubetumble.segment import endpoint, ramp_tilts
 from cubetumble.sim import simulate
 
 HEADINGS = np.array([(1, 0), (0, 1), (-1, 0), (0, -1)], float)
@@ -29,12 +29,23 @@ def problems(tracks):
 
 
 def random_run(rng, c, chute):
-    """Leg run (V0 offset + leg) from the reachable set: whole constant-tilt arches under the speed cap,
-    plus a floor slide anywhere in the chute's range."""
+    """Leg run (V0 offset + leg) from the reachable set: c.min_arches or more whole arches under the speed cap,
+    plus a floor slide anywhere in the chute's range (none for a crest chute).
+
+    Constant-tilt legs are capped by the lossless 2D lift-off estimate. Ramp legs (c.theta_cruise) only by
+    c.max_arches: the estimate ignores the real cube's losses at every valley, and the 3D sim with the fitted die
+    (research/corner_robust.py) has it below lift-off after 8 arches of the default ramp."""
     s, th = c.s, c.theta_entry
-    n_max = sum(exit_speed(np.full(N, th), s) < liftoff_speed(th, s) for N in range(1, (c.max_arches or 9) + 1))
-    N, f = rng.integers(1, n_max + 1), rng.uniform(*np.multiply(chute.floor, s))
-    return corner.offset(0, f, s, th, chute)[1] + N * pitch(s) * np.cos(th)
+    if c.theta_cruise is None:
+        tilts = lambda N: np.full(N, th)
+        n_max = sum(exit_speed(tilts(N), s) < liftoff_speed(th, s) for N in range(1, (c.max_arches or 9) + 1))
+    else:
+        tilts, n_max = (lambda N: ramp_tilts(N, c)), c.max_arches
+    if n_max < c.min_arches:
+        raise ValueError(f"legs of {c.min_arches}+ arches exceed the speed cap ({n_max} arches)")
+    N = rng.integers(c.min_arches, n_max + 1)
+    f = 0.0 if chute.crest else rng.uniform(*np.multiply(chute.floor, s))
+    return corner.offset(0, f, s, th, chute)[1] + endpoint(tilts(N), s)[0]
 
 
 def _reject(track, others, region, final):
@@ -51,12 +62,13 @@ def _reject(track, others, region, final):
 
 
 def grow(rng, others, c, lip, region, z_top, legs=(4, 8), tries=6, budget=150, stats=None, check=None,
-         chute=Chute()):
+         chute=CREST):
     """One track that clears `others`: random start in [0, region]² × [0, z_top] and heading,
     random leg count, L/R turns and runs. A leg is retried `tries` times before the previous one is
     dropped; after `budget` failed legs the track restarts from a new start.
 
-    chute: corner design; runs use its whole floor range.
+    chute: corner design (default corner.CREST, the robust one); runs use its whole floor range. The 2D sim
+    (sim.py) models only the V-slot floor slide, so with a crest chute it is skipped: use `check` for a 3D test.
     check: optional extra test of each partial track after the 2D sim, e.g. a 3D contact sim with a
     measured cube (research/corner_fitted.py); returns True when the cube reaches the end."""
     stats = Counter() if stats is None else stats
@@ -78,7 +90,7 @@ def grow(rng, others, c, lip, region, z_top, legs=(4, 8), tries=6, budget=150, s
             else:
                 why = _reject(track, others, region, len(runs) + 1 == n)
                 # Simulate the track so far: a later corner replaces this drop-off, earlier legs stay valid.
-                if why is None and simulate(track).outcome != "finished":
+                if why is None and not chute.crest and simulate(track).outcome != "finished":
                     why = "sim"
                 if why is None and check is not None and not check(track):
                     why = "check"

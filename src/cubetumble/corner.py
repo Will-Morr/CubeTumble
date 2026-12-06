@@ -38,6 +38,14 @@ class Chute:
     # Both slot side walls lean outward by this above the landing level. Off: in 3D the flared near wall's
     # upward normal supports a tumbling cube against the overspin wall (a wedge at μ ≈ 0.6).
     flare: float = 0.0
+    # Floor angle from horizontal above the kink (rad); None: 45° + θ_entry all the way (no kink). A steep floor
+    # makes the slide speed, so the speed the cube restarts the next leg with, nearly independent of μ.
+    chute_angle: float | None = None
+    kink: float = 0.0  # × s: the floor's last stretch before V0, at 45° + θ_entry so the cube is caught in a 90° V
+    # Crest landing: no floor slide. The squared cube drops `drop` straight onto the next leg's first arch, at the
+    # point where that arch is level, and rolls on from there (floor is ignored). See floor_line.
+    crest: bool = False
+    crest_lead: float = 0.0  # mm the cube lands forward of the rolling pose (more forward torque to start)
 
     def mid(self, s):
         """x' of the slot's (and outgoing leg's) centerline."""
@@ -48,27 +56,63 @@ def floor_angle(theta_entry):
     return np.pi / 4 + theta_entry
 
 
-def landing(drop, floor, s, theta_entry):
-    """(u, z) of landing corner P and of valley V0.
+def floor_line(drop, floor, s, theta_entry, chute=None):
+    """(u, z) of landing corner P, the floor's kink K and valley V0.
 
-    The square cube (center u = 0) lands on its uphill bottom corner P, pivots about P by 45° + θ_entry
-    until its bottom face lies on the floor, then slides `floor` mm. With floor = 0 its downhill corner
-    lands exactly on V0 and its leading face on the first arch's rising wall: the valley state.
+    The square cube (center u = 0) lands on its uphill bottom corner P, pivots about P until its bottom face
+    lies on the floor, then slides `floor` mm. The floor runs s + floor from P to V0 along its surface: at the
+    chute angle down to K, then the last chute.kink·s at 45° + θ_entry. With floor = 0 and no kink the cube's
+    downhill corner lands exactly on V0 and its leading face on the first arch's rising wall: the valley state.
     """
+    if chute is not None and chute.crest:
+        return (*[crest_point(drop)] * 2, crest_v0(drop, s, theta_entry, chute.crest_lead))
     phi = floor_angle(theta_entry)
+    phi_c = phi if chute is None or chute.chute_angle is None else chute.chute_angle
+    k = 0.0 if chute is None or chute.chute_angle is None else min(chute.kink * s, s + floor)
     p = np.array([-s / 2, -drop])
-    return p, p + (s + floor) * np.array([np.cos(phi), -np.sin(phi)])
+    kp = p + (s + floor - k) * np.array([np.cos(phi_c), -np.sin(phi_c)])
+    return p, kp, kp + k * np.array([np.cos(phi), -np.sin(phi)])
+
+
+def crest_point(drop):
+    """(u, z) where the squared cube's bottom face lands in a crest chute: under its center, drop below v_N."""
+    return np.array([0.0, -drop])
+
+
+def crest_v0(drop, s, theta_entry, lead=0.0):
+    """V0 of the first arch (tilt theta_entry) whose level point P lies under the landed square cube's face.
+
+    A rolling cube's face is level on an arch tilted θ where the arch-local slope is -tan θ, uphill of the crest;
+    rolling without slip from V0, its contact point is then a·tan θ behind the face's middle. So the cube landing
+    square with its center a·tan θ (+ lead) ahead of P is in that arch's rolling motion and rolls on: with its
+    center right over P it would balance there (the catenary's crest radius is a).
+    """
+    a, t = s / 2, np.tan(theta_entry)
+    rel = rot(-theta_entry) @ [a * np.arcsinh(1.0) - a * np.arcsinh(t), a * (np.sqrt(2) - np.sqrt(1 + t * t))]
+    return crest_point(drop) - [a * t + lead, 0.0] - rel
+
+
+def landing(drop, floor, s, theta_entry, chute=None):
+    """(u, z) of landing corner P and of valley V0 (see floor_line)."""
+    p, _, v0 = floor_line(drop, floor, s, theta_entry, chute)
+    return p, v0
 
 
 def offset(drop, floor, s, theta_entry, chute):
     """v_N → V0 as (along old heading, along new heading, z)."""
-    v0 = landing(drop, floor, s, theta_entry)[1]
+    v0 = landing(drop, floor, s, theta_entry, chute)[1]
     return np.array([chute.mid(s), *v0])
 
 
-def floor_for(u, s, theta_entry):
-    """Floor slide that puts V0 at u along the new heading (inverse of offset)."""
-    return (u + s / 2) / np.cos(floor_angle(theta_entry)) - s
+def floor_for(u, s, theta_entry, chute=None):
+    """Floor slide that puts V0 at u along the new heading (inverse of offset; the kink needs floor ≥ kink·s − s)."""
+    phi = floor_angle(theta_entry)
+    if chute is not None and chute.crest:
+        return 0.0
+    if chute is None or chute.chute_angle is None:
+        return (u + s / 2) / np.cos(phi) - s
+    k = chute.kink * s
+    return (u + s / 2 - k * np.cos(phi)) / np.cos(chute.chute_angle) - s + k
 
 
 def edge(s, setback, theta_N):
@@ -130,6 +174,9 @@ def back_wall_line(s, chute, theta_N, drop=None):
     w, t, tf = -chute.setback + s + 2 * chute.clearance, np.tan(chute.wall_angle), _flare(chute, drop)
     d = b[0] + (s + chute.clearance if chute.wall_standoff is None else chute.wall_standoff)
     zs, zt = b[1] + s, b[1] + chute.wall_height * s
+    if t == 0:  # vertical far wall (no overspin lean)
+        zp = -drop if drop is not None else zt
+        return np.array([[w, min(zp, zt)], [w, zt], [w, zt]])
     knee = zs + (d - w) / t
     zp = -drop if drop is not None else knee
     if tf and knee > zp:  # the lean meets the flared part
@@ -209,3 +256,11 @@ def wedge_mu(poses, hi=5.0):
             lo, h = (lo, m) if held(contacts, c, m) else (m, h)
         out = min(out, h)
     return out
+
+
+# The robust corner (research/corner_robust.py): crest landing, vertical far wall, 0.6 mm clearance per side. Over the
+# perturbation set (entry from 4–8-arch legs, die 16.0–16.3 mm, μ 0.5–0.8, three contact dampings, start offset and
+# yaw) with the track built at the die's size it passed every corner sampled (see docs/corners.md). Only whole-arch
+# runs are reachable (no floor slack): use it with the random generator, not for prescribed side lengths.
+CREST = Chute(drop=(0.15, 0.15), floor=(0.0, 0.0), clearance=0.6, wall_angle=0.0, crest=True)
+
