@@ -304,6 +304,7 @@ def main():
     ap.add_argument("--tilts", default="1,1.5,2,2.5,3")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--no-fit", action="store_true")
+    ap.add_argument("--joint-only", action="store_true", help="reuse the per-run fits in simreal.json, redo the per-cube joint fits")
     ap.add_argument("--no-video", action="store_true", help="skip simreal.mp4 (scripts/real2sim_review.py makes the review)")
     ap.add_argument("--min-frames", type=int, default=10, help="runs with a shorter fit window are left out")
     a = ap.parse_args()
@@ -335,8 +336,15 @@ def main():
         res = json.loads((outd / "simreal.json").read_text())
         tilt, final = res["tilt_deg"], [next(f for f in res["fits"] if f["clip"] == r["clip"]) for r in runs]
     else:
-        tilt, grid, final = fit_all(runs, [float(v) for v in a.tilts.split(",")], a.workers,
-                                    log=lambda m: print(m, flush=True))
+        if a.joint_only:
+            prev = json.loads((outd / "simreal.json").read_text())
+            tilt, grid = prev["tilt_deg"], {float(k): [dict(rms_mm=g["rms_mm"]) for g in v] for k, v in prev["grid"].items()}
+            final = [{k: v for k, v in next(f for f in prev["fits"] if f["clip"] == r["clip"]).items()
+                      if k not in ("clip", "cube", "die", "window_s")} for r in runs]
+            skipped.update({k: v for k, v in prev.get("skipped", {}).items() if k not in skipped})
+        else:
+            tilt, grid, final = fit_all(runs, [float(v) for v in a.tilts.split(",")], a.workers,
+                                        log=lambda m: print(m, flush=True))
         # one parameter set per cube from all its runs together (the committed model), at the shared tilt
         joint = {}
         cubes = sorted({r["meta"]["cube"]["name"] for r in runs})

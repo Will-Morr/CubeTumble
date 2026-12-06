@@ -1,0 +1,133 @@
+{
+ "cube": {
+  "name": "Plastic",
+  "s": 15.84,
+  "mass_g": 2.201,
+  "material": "3D-printed plastic (partial infill)",
+  "edge_r": 0.2,
+  "edge_r_note": "dice: 0.8 mm measured from the caliper photos (edge bevel band and corner radius ~14-17 px at 20.6 px/mm); others estimated"
+ },
+ "track": {
+  "kind": "straight",
+  "s": 16.0,
+  "arches": 40,
+  "recess": 0.5,
+  "tilt_deg": null,
+  "notes": "Clear divot print (asymmetric_divot.py side_len 16, count 40 - arch count to be confirmed by CV; recess 0.5 mm assumed) taped to a black aluminium rail; left end on the table, right end on a tape roll + marker. Same angle and camera for all recordings. Cube rolls right to left in the video (mirror: true)."
+ },
+ "scene": {
+  "s": 16.0,
+  "arches": 40,
+  "recess": 0.5,
+  "lip": 2.0,
+  "cube_s": 15.84,
+  "cube_mass_g": 2.201,
+  "edge_r": 0.200000001,
+  "look": "plastic",
+  "die_faces": null,
+  "vis_turns": 0
+ },
+ "params": {
+  "tilt_deg": 1.375,
+  "mu": 0.6264950987745562,
+  "timeconst": 0.0004903715513558442,
+  "dampratio": 0.8534298079165237,
+  "dt": 5e-05
+ },
+ "fit": {
+  "rms_mm": 20.30119665249673,
+  "runs": [
+   {
+    "clip": "Plastic_run01",
+    "rms_mm": 4.534076597239755,
+    "mu": 0.6327712834065553,
+    "timeconst": 0.0003546392627284706,
+    "dampratio": 3.0460116444490115,
+    "own_rms_mm": 4.100275624091741
+   },
+   {
+    "clip": "Plastic_run02",
+    "rms_mm": 3.007920898849066,
+    "mu": 0.718499532392804,
+    "timeconst": 7.316773925110266e-05,
+    "dampratio": 3.1645750326103044,
+    "own_rms_mm": 2.235324434449908
+   },
+   {
+    "clip": "Plastic_run03",
+    "rms_mm": 10.323610461196926,
+    "mu": 0.9135588679062275,
+    "timeconst": 0.0012924009961436521,
+    "dampratio": 2.153882208772034,
+    "own_rms_mm": 2.541096765204181
+   },
+   {
+    "clip": "Plastic_run04",
+    "rms_mm": 9.564903018541372,
+    "mu": 0.22370735925023863,
+    "timeconst": 0.0022236264146249947,
+    "dampratio": 2.057699808413814,
+    "own_rms_mm": 0.7121090469932796
+   },
+   {
+    "clip": "Plastic_run05",
+    "rms_mm": 12.390853946886693,
+    "mu": 0.9273389201885462,
+    "timeconst": 0.00045097273191732845,
+    "dampratio": 0.1,
+    "own_rms_mm": 8.699927244779948
+   },
+   {
+    "clip": "Plastic_run06",
+    "rms_mm": 1556.075757575491,
+    "mu": 0.6115997988828361,
+    "timeconst": 0.00042798469021131563,
+    "dampratio": 1.9008046710268234,
+    "own_rms_mm": 11.936209908898043
+   },
+   {
+    "clip": "Plastic_run07",
+    "rms_mm": 5.272213357965785,
+    "mu": 0.6064834307886439,
+    "timeconst": 0.0009431118509242917,
+    "dampratio": 0.7727715591205533,
+    "own_rms_mm": 2.8910164465243255
+   },
+   {
+    "clip": "Plastic_run08",
+    "rms_mm": 1599.434782608736,
+    "mu": 0.5600585093354321,
+    "timeconst": 0.0001259447191434252,
+    "dampratio": 0.5274997185548154,
+    "own_rms_mm": 3.578512068042439
+   }
+  ],
+  "shared_tilt_from": [
+   "Dice1_run01",
+   "Dice1_run02",
+   "Dice1_run03",
+   "Dice1_run05",
+   "Dice1_run06",
+   "Dice2_run03",
+   "Dice2_run04",
+   "Plastic_run01",
+   "Plastic_run02",
+   "Plastic_run03",
+   "Plastic_run04",
+   "Plastic_run05",
+   "Plastic_run06",
+   "Plastic_run07",
+   "Plastic_run08",
+   "Wood_run01",
+   "Wood_run02",
+   "Wood_run03",
+   "Wood_run04",
+   "Wood_run05",
+   "Wood_run06",
+   "Wood_run07",
+   "Wood_run08",
+   "Wood_run09"
+  ],
+  "measurements": "camera calibrated from the track; cube pose from silhouette (+ pips for dice); each run starts at its measured pose; joint fit over the runs listed"
+ }
+}

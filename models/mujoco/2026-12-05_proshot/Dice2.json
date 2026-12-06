@@ -1,0 +1,85 @@
+{
+ "cube": {
+  "name": "Dice2",
+  "s": 16.16,
+  "mass_g": 5.342,
+  "material": "dice (plastic, rounded edges, pips)",
+  "edge_r": 0.8,
+  "edge_r_note": "dice: 0.8 mm measured from the caliper photos (edge bevel band and corner radius ~14-17 px at 20.6 px/mm); others estimated"
+ },
+ "track": {
+  "kind": "straight",
+  "s": 16.0,
+  "arches": 40,
+  "recess": 0.5,
+  "tilt_deg": null,
+  "notes": "Clear divot print (asymmetric_divot.py side_len 16, count 40 - arch count to be confirmed by CV; recess 0.5 mm assumed) taped to a black aluminium rail; left end on the table, right end on a tape roll + marker. Same angle and camera for all recordings. Cube rolls right to left in the video (mirror: true)."
+ },
+ "scene": {
+  "s": 16.0,
+  "arches": 40,
+  "recess": 0.5,
+  "lip": 2.0,
+  "cube_s": 16.16,
+  "cube_mass_g": 5.342,
+  "edge_r": 0.8000000008945003,
+  "look": "dice",
+  "die_faces": null,
+  "vis_turns": 0
+ },
+ "params": {
+  "tilt_deg": 1.375,
+  "mu": 0.6614971238942108,
+  "timeconst": 0.0014210854277398662,
+  "dampratio": 1.235068059990335,
+  "dt": 5e-05
+ },
+ "fit": {
+  "rms_mm": 3.404863654741112,
+  "runs": [
+   {
+    "clip": "Dice2_run03",
+    "rms_mm": 3.660069229160216,
+    "mu": 0.6610511064068354,
+    "timeconst": 0.0010081196511706318,
+    "dampratio": 1.3030261361777709,
+    "own_rms_mm": 3.62846148525543
+   },
+   {
+    "clip": "Dice2_run04",
+    "rms_mm": 2.6350005607870046,
+    "mu": 0.6716050886136282,
+    "timeconst": 0.0026448487569870065,
+    "dampratio": 0.7595382934295201,
+    "own_rms_mm": 1.4465339180256038
+   }
+  ],
+  "shared_tilt_from": [
+   "Dice1_run01",
+   "Dice1_run02",
+   "Dice1_run03",
+   "Dice1_run05",
+   "Dice1_run06",
+   "Dice2_run03",
+   "Dice2_run04",
+   "Plastic_run01",
+   "Plastic_run02",
+   "Plastic_run03",
+   "Plastic_run04",
+   "Plastic_run05",
+   "Plastic_run06",
+   "Plastic_run07",
+   "Plastic_run08",
+   "Wood_run01",
+   "Wood_run02",
+   "Wood_run03",
+   "Wood_run04",
+   "Wood_run05",
+   "Wood_run06",
+   "Wood_run07",
+   "Wood_run08",
+   "Wood_run09"
+  ],
+  "measurements": "camera calibrated from the track; cube pose from silhouette (+ pips for dice); each run starts at its measured pose; joint fit over the runs listed"
+ }
+}

@@ -439,10 +439,11 @@ def fit_cube_pose(scene, t_obs, x_obs, a_obs, pose, tilt, batches=4, per_batch=1
                 z=[float(v) for v in z], evaluations=len(hist))
 
 
-def fit_cube_pose_joint(runs, tilt, batches=5, per_batch=16, seed=0, workers=6, init=None, fixed_edge=None, log=print):
+def fit_cube_pose_joint(runs, tilt, batches=5, per_batch=16, seed=0, workers=6, init=None, fixed_edge=None, log=print,
+                        cap=30.0):
     """One contact parameter set for several runs of the same cube, each started at its own measured pose.
     runs: [(scene, t_obs, x_obs, a_obs, pose)]. Scored as the rms over all runs' residuals (each run weighted
-    by its frame count). Returns the fit and each run's score under it."""
+    by its frame count, each capped at cap mm). Returns the fit and each run's score under it."""
     rng = np.random.default_rng(seed)
     bounds = dict(CUBE_BOUNDS)
     if fixed_edge is not None:
@@ -463,7 +464,7 @@ def fit_cube_pose_joint(runs, tilt, batches=5, per_batch=16, seed=0, workers=6, 
             for k, z in enumerate(Z):
                 per = np.array([r[0] for r in res[k * len(runs):(k + 1) * len(runs)]])
                 xr = np.array([r[1] if len(r) > 1 else np.inf for r in res[k * len(runs):(k + 1) * len(runs)]])
-                cost = float(np.sqrt(np.sum(n * per**2) / n.sum()))
+                cost = float(np.sqrt(np.sum(n * np.minimum(per, cap) ** 2) / n.sum()))  # one odd run can't dominate
                 hist.append((cost, z, per, xr))
             hist.sort(key=lambda h: h[0])
             elite = np.array([h[1] for h in hist[:max(4, per_batch // 3)]])
