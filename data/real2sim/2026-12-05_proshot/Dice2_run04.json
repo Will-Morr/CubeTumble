@@ -1,0 +1,27 @@
+{
+ "track": {
+  "kind": "straight",
+  "s": 16.0,
+  "arches": 40,
+  "recess": 0.5,
+  "tilt_deg": null,
+  "notes": "Clear divot print (asymmetric_divot.py side_len 16, count 40 - arch count to be confirmed by CV; recess 0.5 mm assumed) taped to a black aluminium rail; left end on the table, right end on a tape roll + marker. Same angle and camera for all recordings. Cube rolls right to left in the video (mirror: true)."
+ },
+ "cube": {
+  "name": "Dice2",
+  "s": 16.16,
+  "mass_g": 5.342,
+  "material": "dice (plastic, rounded edges, pips)",
+  "edge_r": 0.8,
+  "edge_r_note": "dice: 0.8 mm measured from the caliper photos (edge bevel band and corner radius ~14-17 px at 20.6 px/mm); others estimated"
+ },
+ "mirror": true,
+ "source": "20261205_174757.mp4",
+ "source_t": [
+  33.135,
+  35.869
+ ],
+ "t_release": 0.4,
+ "stopped_on_track": false,
+ "notes": "cut by scripts/real2sim_segment.py; release = first frame the cube moves as its own blob"
+}

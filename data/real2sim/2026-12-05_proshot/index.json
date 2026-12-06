@@ -1,0 +1,272 @@
+[
+ {
+  "clip": "Dice1_run01",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   4.7,
+   9.467
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Dice1_run02",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   12.367,
+   14.934
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Dice1_run03",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   19.734,
+   22.601
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Dice1_run04",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   25.768,
+   28.435
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Dice1_run05",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   34.302,
+   38.202
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Dice1_run06",
+  "source": "20261205_174516.mp4",
+  "source_t": [
+   41.369,
+   44.136
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Dice2_run01",
+  "source": "20261205_174757.mp4",
+  "source_t": [
+   9.267,
+   12.101
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Dice2_run02",
+  "source": "20261205_174757.mp4",
+  "source_t": [
+   18.968,
+   21.501
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Dice2_run03",
+  "source": "20261205_174757.mp4",
+  "source_t": [
+   24.101,
+   27.435
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Dice2_run04",
+  "source": "20261205_174757.mp4",
+  "source_t": [
+   33.135,
+   35.869
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run01",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   4.634,
+   7.834
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run02",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   13.134,
+   16.168
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Wood_run03",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   19.034,
+   21.735
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run04",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   25.835,
+   28.902
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run05",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   33.335,
+   37.535
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run06",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   39.536,
+   43.936
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Wood_run07",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   45.769,
+   49.67
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Wood_run08",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   53.87,
+   57.337
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Wood_run09",
+  "source": "20261205_174855.mp4",
+  "source_t": [
+   63.937,
+   67.804
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Plastic_run01",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   5.434,
+   9.4
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Plastic_run02",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   43.536,
+   46.136
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Plastic_run03",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   48.57,
+   51.503
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Plastic_run04",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   56.737,
+   58.203
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Plastic_run05",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   76.704,
+   79.505
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Plastic_run06",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   93.705,
+   97.972
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": false
+ },
+ {
+  "clip": "Plastic_run07",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   120.674,
+   123.474
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ },
+ {
+  "clip": "Plastic_run08",
+  "source": "20261205_175035.mp4",
+  "source_t": [
+   130.541,
+   133.641
+  ],
+  "t_release": 0.4,
+  "stopped_on_track": true
+ }
+]

@@ -1,0 +1,6 @@
+{
+ "track": {"kind": "straight", "s": 7.9, "arches": 40, "recess": 0.5, "tilt_deg": null},
+ "cube": {"s": 7.9, "material": "PLA"},
+ "source": "PXL_20251129_003554369~2.mp4",
+ "notes": "First clip. s and arches inferred: 40 arches detected, matching RollingCube/asymmetric_divot.py with side_len 7.9, count 40 (unconfirmed). Recess assumed 0.5 mm (x_offset in that script). Left end on a box and paper towel roll; tilt not measured. Cube released by hand, already moving at release."
+}

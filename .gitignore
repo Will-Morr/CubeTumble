@@ -3,3 +3,12 @@ __pycache__/
 *.pyc
 .pytest_cache/
 out/
+# raw clips are large; commit their .json metadata only
+data/clips/*.mp4
+data/clips/*.mov
+# real2sim: cut clips, caches and anything else large stays local; only small .json metadata is committed
+data/**/*.mp4
+data/**/*.mov
+data/**/cache/
+data/**/*.npy
+data/**/*.png
