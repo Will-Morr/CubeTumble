@@ -95,6 +95,8 @@ The corner module exposes:
 
 Alternatives are listed in [docs/research.md](docs/research.md).
 
+**Random generator corner (2026-12-06):** `corner.CREST`, a crest landing with ramp legs of 4–8 arches; the V-slot above stays for the planner's prescribed side lengths. The design, rationale and perturbation pass rates (including the open restitution question) are in [docs/corners.md](docs/corners.md).
+
 ## 3. Path planning
 
 - The track is a sequence of axis-aligned legs in plan view (±X, ±Y), joined by 90° left/right turns.

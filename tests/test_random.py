@@ -15,8 +15,8 @@ from build_random import DEMO, layout  # noqa: E402
 from build_spiral import C, spiral  # noqa: E402
 
 # Pinned for DEMO with build_random's C and CHUTE (crest corners, ramp legs of 4–8 arches; see build_random).
-DEMO_ARCHES = [[8, 8, 5, 6, 4, 5, 4], [6, 6, 5, 4, 4, 6, 8]]
-DEMO_ENDS = [[286.20015, 221.506859, 31.744997], [53.717745, 288.138091, 128.086786]]  # start chutes' virtual v_N
+DEMO_ARCHES = [[8, 8, 5, 6, 4, 5, 4], [5, 4, 8, 6, 8, 4, 5]]
+DEMO_ENDS = [[286.20015, 221.506859, 31.744997], [264.698303, 107.050182, 13.791647]]  # start chutes' virtual v_N
 
 
 @pytest.fixture(scope="module")
