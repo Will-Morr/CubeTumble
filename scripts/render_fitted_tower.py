@@ -5,6 +5,7 @@ the contact parameters (μ, solref) fitted to footage, and its look (a die with 
         out/towers/tower_Dice2.mp4 --layout random:1:2:20:8:4:8
 
     ... --layout corner:5,6,5      one start chute, two corners (right turns) and legs of 5, 6, 5 arches
+    ... --layout corner:5,5,5,5,5:LLRR   the same with the turns spelled out (an S)
 
 Just the tracks are built and filmed (legs and chutes, no towers under them) over the base plate, at the cube's
 measured size so it fits them as designed. The clip is at real speed, then replays the first corner of track 0 in
@@ -37,7 +38,7 @@ import corner_fitted as CF  # noqa: E402
 import divot3d as D  # noqa: E402
 import render3d as R3  # noqa: E402
 from cubetumble import render  # noqa: E402
-from cubetumble.mesh import _box, boxes, build_tracks, contact_pieces, floor_z  # noqa: E402
+from cubetumble.mesh import _box, boxes, build_print, build_tracks, contact_pieces, floor_z, ground_z  # noqa: E402
 from cubetumble.path import plan  # noqa: E402
 from cubetumble.real2sim import fit as fitm, looks  # noqa: E402
 from cubetumble.segment import endpoint, ramp_tilts  # noqa: E402
@@ -117,10 +118,16 @@ def first_corner(track, t, P):
     return t[i[0]] if i.size else None
 
 
-def film(tracks, scene_xml, cube, path, t_max=8.0, slow=0.25, azim=30.0, elev=-35.0):
+def film(tracks, scene_xml, cube, path, t_max=8.0, slow=0.25, azim=30.0, elev=-35.0, printed=False):
     """Real-speed clip of all tracks (one cube each, started together), then the first corner of track 0 again
-    at `slow`× speed. Returns per-track outcomes."""
-    plate = plate_piece(tracks)
+    at `slow`× speed. Returns per-track outcomes. printed: film the print itself (mesh.build_print: supports,
+    no plate) standing on the bed, which the cubes then roll out onto."""
+    if printed:
+        g = ground_z(*tracks)
+        b, m = np.vstack([boxes(t) for t in tracks]), 3 * tracks[0].c.s
+        plate = _box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m, g - 2.0, g)
+    else:
+        plate = plate_piece(tracks)
     runs = [simulate(tr, plate, cube, t_max) for tr in tracks]
     outs = []
     for tr, (t, Q) in zip(tracks, runs):
@@ -133,9 +140,9 @@ def film(tracks, scene_xml, cube, path, t_max=8.0, slow=0.25, azim=30.0, elev=-3
                for i in range(n) for j in range(i + 1, n)), default=np.inf)
     print(f"closest approach between cubes: {gap:.1f} mm (contact below ~{cube.c * np.sqrt(3):.0f} mm)", flush=True)
 
-    visual = build_tracks(*tracks)
+    visual = build_print(*tracks) if printed else build_tracks(*tracks)
     size = np.ptp(visual.bounds, axis=0).max() * 1e-3
-    zf = floor_z(*tracks) - tracks[0].dims.plate
+    zf = ground_z(*tracks) if printed else floor_z(*tracks) - tracks[0].dims.plate
     with tempfile.TemporaryDirectory() as tmp:
         stl = Path(tmp) / "tracks.stl"
         visual.export(stl)
@@ -146,7 +153,7 @@ def film(tracks, scene_xml, cube, path, t_max=8.0, slow=0.25, azim=30.0, elev=-3
     cam = mujoco.MjvCamera()
     lo, hi = visual.bounds * 1e-3
     center = (lo + hi) / 2
-    cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = center, size * 1.2, azim, elev
+    cam.lookat[:], cam.distance, cam.azimuth, cam.elevation = center, size * (1.75 if printed else 1.2), azim, elev
 
     def frame(i, label, look=None):
         for k in range(n):
@@ -185,13 +192,15 @@ def film(tracks, scene_xml, cube, path, t_max=8.0, slow=0.25, azim=30.0, elev=-3
     return outs, ts[-1]
 
 
-def corner_track(c, chute, arches, lip):
-    """Start chute, then legs of `arches` (ramp legs) joined by right turns, then the drop-off."""
+def corner_track(c, chute, arches, lip, turns=None):
+    """Start chute, then legs of `arches` (ramp legs) joined by `turns` ("L"/"R" each; default all right), then
+    the drop-off."""
     s, mid = c.s, chute.mid(c.s)
     u0 = CF.corner.offset(0, 0.0, s, c.theta_entry, chute)[1]
     sides = [endpoint(ramp_tilts(N, c), s)[0] + u0 for N in arches]
     sides = [x + mid for x in sides[:-1]] + [sides[-1] + lip]
-    return plan((0, 0, 0), (1, 0), ["R"] * (len(arches) - 1), sides, c, chute, lip=lip)
+    turns = list(turns) if turns else ["R"] * (len(arches) - 1)
+    return plan((0, 0, 0), (1, 0), turns, sides, c, chute, lip=lip)
 
 
 def main():
@@ -199,10 +208,12 @@ def main():
     ap.add_argument("model", help="models/mujoco/<session>/<cube>.json from scripts/real2sim_simreal.py")
     ap.add_argument("out")
     ap.add_argument("--layout", default="random:1:2:20:8:4:8",
-                    help="random:seed:paths:region:z_top:min_legs:max_legs (as scripts/build_random.py) or corner:N,N,...")
+                    help="random:seed:paths:region:z_top:min_legs:max_legs (as scripts/build_random.py) or corner:N,N,...[:LR..]")
     ap.add_argument("--t-max", type=float, default=8.0, help="simulated time cap (s)")
     ap.add_argument("--slow", type=float, default=0.25, help="replay speed of the first corner")
     ap.add_argument("--hd", action="store_true", help="1280x720 instead of the 640x360 preview")
+    ap.add_argument("--print", dest="printed", action="store_true",
+                    help="film the print-ready part (supports, no plate, last arch flush onto the bed) on the bed")
     ap.add_argument("--check3d", action="store_true", help="the generator's per-track 3D check with the fitted cube")
     a = ap.parse_args()
     R3.W, R3.H = (1280, 720) if a.hd else (640, 360)
@@ -216,7 +227,9 @@ def main():
     lip = build_random.LIP * s / build_random.C.s
     kind, _, spec = a.layout.partition(":")
     if kind == "corner":
-        tracks = [corner_track(replace(build_random.C, s=s), build_random.CHUTE, [int(x) for x in spec.split(",")], lip)]
+        arches, _, turns = spec.partition(":")
+        tracks = [corner_track(replace(build_random.C, s=s), build_random.CHUTE, [int(x) for x in arches.split(",")], lip,
+                               turns or None)]
     else:
         seed, paths, region, z_top, lo, hi = map(int, spec.split(":"))
         kw = {"check": CF.checker(cube)} if a.check3d else {}
@@ -226,7 +239,7 @@ def main():
         print(f"track {i}: arches {[leg.seg.N for leg in tr.legs]}", flush=True)
     print(f"{model['cube']['name']}: cube {scene.c} mm, {scene.cube_mass_g} g, edge {scene.edge_r} mm; μ {p.mu:.2f}, "
           f"solref ({p.timeconst * 1e3:.3f} ms, {p.dampratio:.2f}); track s {s} mm", flush=True)
-    outs, t = film(tracks, xml, cube, a.out, a.t_max, a.slow)
+    outs, t = film(tracks, xml, cube, a.out, a.t_max, a.slow, printed=a.printed)
     for i, (tr, o) in enumerate(zip(tracks, outs)):
         print(f"track {i} ({len(tr.legs)} legs): {o}")
     print(f"{a.out}: {t:.2f} s simulated")

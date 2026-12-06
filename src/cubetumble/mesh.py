@@ -1,5 +1,7 @@
 """Sweep a planned track into solids, union them with manifold3d, export STL via trimesh."""
 
+from dataclasses import replace
+
 import numpy as np
 import trimesh
 from manifold3d import CrossSection, FillRule, Manifold, OpType
@@ -207,8 +209,10 @@ def floor_z(*tracks):
     return np.vstack([boxes(t) for t in tracks])[:, 5].min() - d.base - d.plinth * s
 
 
-def build(*tracks):
-    """One print: every part solid down to the base plate; tunnels carved where a part passes over a leg."""
+def build(*tracks, plate=True, ground=None):
+    """One print: every part solid down to the base plate; tunnels carved where a part passes over a leg.
+    plate=False: no plate, the parts stand on the print bed (their bottoms at the plate's top).
+    ground: world z of the print bed; everything below it is cut off (see ground_z)."""
     zf = floor_z(*tracks)
     lip = lambda tr, k: tr.lip if k == len(tr.legs) - 1 else 0.0
     parts = {}
@@ -221,13 +225,31 @@ def build(*tracks):
         tr, k = tracks[lo[0]], lo[1] // 2
         parts[hi] = parts[hi] - (tunnel(tr.legs[k], tr, lip(tr, k)) - parts[lo])
     b, m = np.vstack([boxes(t) for t in tracks]), 0.5 * tracks[0].c.s
-    plate = _box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m,
-                 zf - tracks[0].dims.plate, zf)
+    base = [_box(b[:, 1].min() - m, b[:, 2].max() + m, b[:, 3].min() - m, b[:, 4].max() + m,
+                 zf - tracks[0].dims.plate, zf)] if plate else []
     # Snap so faces that meet are exactly coplanar; float round-off otherwise leaves sliver seams.
-    solids = [p.warp_batch(lambda v: np.round(v, 6)) for p in [*parts.values(), plate]]
-    mesh = Manifold.batch_boolean(solids, OpType.Add).to_mesh64()
+    solids = [p.warp_batch(lambda v: np.round(v, 6)) for p in [*parts.values(), *base]]
+    solid = Manifold.batch_boolean(solids, OpType.Add)
+    if ground is not None:
+        lo, hi = np.asarray(solid.bounding_box()).reshape(2, 3)
+        solid = solid ^ _box(lo[0] - 1, hi[0] + 1, lo[1] - 1, hi[1] + 1, ground, hi[2] + 1)
+    mesh = solid.to_mesh64()
     # manifold3d output is already clean; trimesh processing would merge near-coincident vertices into holes
     return trimesh.Trimesh(mesh.vert_properties[:, :3], mesh.tri_verts, process=False)
+
+
+def ground_z(*tracks):
+    """Print bed for a ground-level run-out: the lowest last valley of the tracks. The final arch then meets the
+    bed flush and the cube rolls off it onto the bed (no drop-off cliff)."""
+    return min(tr.legs[-1].valleys(tr.c.s)[-1, 2] for tr in tracks)
+
+
+def build_print(*tracks):
+    """Print-ready: plain solid vertical supports straight down to the bed, no base plate, the run as low as it
+    goes (plinth 0) and the last arch running out flush onto the bed. World coordinates; the bed is at
+    ground_z(*tracks)."""
+    low = [replace(tr, dims=replace(tr.dims, plinth=0.0)) for tr in tracks]
+    return build(*low, plate=False, ground=ground_z(*low))
 
 
 def build_tracks(*tracks, plate=True):
