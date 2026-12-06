@@ -187,8 +187,19 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     zk = zv + (vu - ku) * tan
     if ch.crest:  # no slide: a level shelf at the first arch's top P, tangent to it and to the landing cube's face
         pu = corner.crest_point(cor.drop)[0] - s / 2 * np.tan(c.theta_entry)
-        if not ch.end_wall and k_in is not None:  # corners: flush with the legs' width, up to the stopping wall's face
-            floor = [_box(xe, pu, -s / 2, half, zb, zN - cor.drop)] if sigma > 0 else [_box(xe, pu, -half, s / 2, zb, zN - cor.drop)]  # the wall is on σ's side
+        if not ch.end_wall and k_in is not None:
+            # Corners: the shelf runs under the stopping wall (σ's side) so the two fuse, to the slot's edge on the
+            # near side, plus a tab under the incoming leg's end so the corner fuses with that leg. Below the outgoing
+            # leg's lowest early valley, the 0.6 mm slit between the leg and the stopping wall is filled.
+            top = zN - cor.drop
+            lo, hi = sorted([-sigma * half, sigma * outer])
+            tlo, thi = sorted([-sigma * half, -sigma * (half + 1.0)])
+            flo, fhi = sorted([sigma * s / 2, sigma * half])
+            k = next(i for i, c in enumerate(track.corners) if c is cor)
+            zfill = min(track.legs[k].valleys(s)[:3, 2]) - 0.2
+            floor = [_box(xe, pu, lo, hi, zb, top), _box(-s / 2, pu, tlo, thi, zb, top)]
+            if zfill > zb:
+                floor.append(_box(pu - 0.5, xs, flo, fhi, zb, zfill))
         else:
             floor = [_box(xe, pu, -outer, outer, zb, zN - cor.drop)]
     else:
