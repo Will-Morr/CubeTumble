@@ -4,7 +4,7 @@ vertical supports straight down to the bed, no base plate, the lowest part right
 supports are as short as the run allows; the last arch runs out flush onto the bed (no drop-off cliff). A plan
 and 3D render go to docs/renders/.
 
-    uv run python scripts/build_s.py [--arches 5,5,5,5,5] [--turns LLRR] [--volume 256,256,256]
+    uv run python scripts/build_s.py [--arches 8,7,6,5,4] [--turns LLRR] [--volume 256,256,256]
 
 Default volume: Bambu Lab P1S, 256 × 256 × 256 mm.
 """
@@ -27,7 +27,7 @@ from render_fitted_tower import corner_track  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--arches", default="5,5,5,5,5")
+    ap.add_argument("--arches", default="8,7,6,5,4", help="arches per leg (default: one fewer each leg)")
     ap.add_argument("--turns", default="LLRR")
     ap.add_argument("--s", type=float, default=16.16, help="cube side, mm (Dice2 measured)")
     ap.add_argument("--volume", default="256,256,256", help="printer build volume x,y,z in mm")

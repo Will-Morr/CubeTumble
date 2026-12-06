@@ -70,6 +70,25 @@ def _hull_xz(poly, y0, y1):
     return Manifold.hull_points(np.array([[x, y, z] for x, z in poly for y in (y0, y1)], float))
 
 
+WALL_ROUND = 3.0  # mm, radius of the stopping wall's top corners
+
+
+def _rounded_top(poly, x0, x1, r, n=12):
+    """Convex (Y, Z) polygon extruded over X in [x0, x1] like _hull_yz, with the two top edges along Y rounded
+    to radius r (the plate's top corners as seen along y)."""
+    ztop = max(z for _, z in poly)
+    r = min(r, (x1 - x0) / 2, ztop - min(z for _, z in poly))
+    a = np.linspace(0, np.pi / 2, n)
+    pts = []
+    for y, z in poly:
+        if z < ztop - 1e-9:
+            pts += [[x0, y, z], [x1, y, z]]
+        else:
+            pts += [[x0 + r - r * np.cos(t), y, ztop - r + r * np.sin(t)] for t in a]
+            pts += [[x1 - r + r * np.cos(t), y, ztop - r + r * np.sin(t)] for t in a]
+    return Manifold.hull_points(np.array(pts, float))
+
+
 def _hull_yz(poly, x0, x1):
     """Convex (Y, Z) polygon extruded over X in [x0, x1], as a hull."""
     return Manifold.hull_points(np.array([[x, y, z] for y, z in poly for x in (x0, x1)], float))
@@ -119,6 +138,8 @@ def leg_pieces(leg, track, z_floor=None, lip=0.0, lead=0.0):
             for p, q in zip(v[:-1], v[1:])]
     tilts = leg.seg.tilts
     arches = [divot_arch(t, s, p, d.divot * s) for t, p in zip(tilts, valleys(tilts, s))]
+    if lip:  # the run-out's last arch is plain: no divot where the cube leaves the track
+        arches[-1] = divot_arch(tilts[-1], s, valleys(tilts, s)[len(tilts) - 1], 0.0)  # starts at its own valley
     if not lip:  # corner: the last arch stops at edge E, where the cube tips off
         cut = _box(-1e3, top[-1, 0], -s, s, -1e3, 1e3)
         arches[-1] = [m ^ cut for m in arches[-1]]
@@ -155,6 +176,8 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     zv, zk = zN + vz, zN + kz
     zb = z_floor if z_floor is not None else zv - d.base
     xe, xs = -outer, max(outer, vu)
+    if not ch.end_wall and k_in is not None:  # no end wall: shelf and side walls stop at the slot's clearance behind
+        xe = -half                            # the cube, not 3 mm past it where the end wall's corner posts were
     # Above the kink K at the chute angle, below it at 45° + θ_entry into V0: two convex pieces (a concave bend).
     tan = (zk - zv) / (vu - ku) if vu - ku > 1e-9 else np.tan(corner.floor_angle(c.theta_entry))
     tan_c = np.tan(ch.chute_angle) if ch.chute_angle is not None else tan
@@ -183,7 +206,10 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     back = [[[wf, zb - zN], [w + d.wall, zb - zN], [w + d.wall, knee], [w, knee], [wf, min(zf0, knee)]]]
     if zt - knee > 1e-9:  # a vertical wall (wall_angle 0) has no lean
         back.append([[w, knee], [w + d.wall, knee], [w + d.wall, zt], [xt, zt]])
-    back = [_hull_yz([[sigma * (x - mid), z + zN] for x, z in p], xe, xs) for p in back]
+    if len(back) == 1 and k_in is not None:  # vertical stopping wall: its two top corners rounded (seen along y)
+        back = [_rounded_top([[sigma * (x - mid), z + zN] for x, z in back[0]], xe, xs, WALL_ROUND)]
+    else:
+        back = [_hull_yz([[sigma * (x - mid), z + zN] for x, z in p], xe, xs) for p in back]
     return [_world(m, origin, cor.h_out) for m in (*floor, *ends, near, *back)]
 
 
