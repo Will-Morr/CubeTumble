@@ -71,6 +71,7 @@ def _hull_xz(poly, y0, y1):
 
 
 WALL_ROUND = 3.0  # mm, radius of the stopping wall's top corners
+NO_NEAR_WALL = True  # crest corners: no near side wall under the incoming leg's end
 
 
 def _rounded_top(poly, x0, x1, r, n=12):
@@ -177,7 +178,8 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     zb = z_floor if z_floor is not None else zv - d.base
     xe, xs = -outer, max(outer, vu)
     if not ch.end_wall and k_in is not None:  # no end wall: shelf and side walls stop at the slot's clearance behind
-        xe = -half                            # the cube, not 3 mm past it where the end wall's corner posts were
+        xe, xs = -half, s / 2                 # the cube, not 3 mm past it where the end wall's corner posts were; the
+                                              # outgoing end flush with the next leg's sides
     # Above the kink K at the chute angle, below it at 45° + θ_entry into V0: two convex pieces (a concave bend).
     tan = (zk - zv) / (vu - ku) if vu - ku > 1e-9 else np.tan(corner.floor_angle(c.theta_entry))
     tan_c = np.tan(ch.chute_angle) if ch.chute_angle is not None else tan
@@ -185,7 +187,10 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
     zk = zv + (vu - ku) * tan
     if ch.crest:  # no slide: a level shelf at the first arch's top P, tangent to it and to the landing cube's face
         pu = corner.crest_point(cor.drop)[0] - s / 2 * np.tan(c.theta_entry)
-        floor = [_box(xe, pu, -outer, outer, zb, zN - cor.drop)]
+        if not ch.end_wall and k_in is not None:  # corners: flush with the legs' width, up to the stopping wall's face
+            floor = [_box(xe, pu, -s / 2, half, zb, zN - cor.drop)] if sigma > 0 else [_box(xe, pu, -half, s / 2, zb, zN - cor.drop)]  # the wall is on σ's side
+        else:
+            floor = [_box(xe, pu, -outer, outer, zb, zN - cor.drop)]
     else:
         floor = [_hull_xz([[xe, zk + (ku - xe) * tan_c], [ku, zk], [ku, zb], [xe, zb]], -outer, outer)] if ku > xe else []
         floor.append(_hull_xz([[ku, zk], [vu, zv], [vu + 1, zv], [vu + 1, zb], [ku, zb]], -outer, outer))
@@ -210,7 +215,8 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
         back = [_rounded_top([[sigma * (x - mid), z + zN] for x, z in back[0]], xe, xs, WALL_ROUND)]
     else:
         back = [_hull_yz([[sigma * (x - mid), z + zN] for x, z in p], xe, xs) for p in back]
-    return [_world(m, origin, cor.h_out) for m in (*floor, *ends, near, *back)]
+    sides = [] if NO_NEAR_WALL and not ch.end_wall else [near]
+    return [_world(m, origin, cor.h_out) for m in (*floor, *ends, *sides, *back)]
 
 
 def corner_solid(cor, track, z_floor, theta_N, k_in=None):
