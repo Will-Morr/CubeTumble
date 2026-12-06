@@ -4,7 +4,7 @@ backing wall. White: that reference die; cyan: offset dice that finish; red: off
 
     MUJOCO_GL=egl uv run python research/start_film.py models/mujoco/2026-12-05_proshot/Dice2.json out/start_film.mp4
 
-One segment per sweep (sideways, forward, turned, dropped, dropped at random front-to-back spots), real speed, 640×360 (--hd for 1280×720).
+One segment per sweep (sideways, forward, turned, dropped, all at once), each until every die has finished or stopped, real speed, 640×360 (--hd for 1280×720).
 """
 
 import argparse
@@ -36,14 +36,15 @@ def one_axis(key, vals):
 
 
 _rng = np.random.default_rng(3)
-_fb = np.round(np.column_stack([_rng.uniform(0, 5, 20), _rng.uniform(0, 3, 20)]), 2)
+_mix = np.round(np.column_stack([_rng.uniform(0, 3, 30), _rng.uniform(-3, 3, 30), _rng.uniform(-10, 10, 30),
+                                 _rng.uniform(0, 3, 30)]), 2)
 # segment: (title, range shown, offsets as (dx, dy, yaw, dz))
-SEGMENTS = [("sideways", "-9 to 9 mm, 1 mm steps", one_axis("dy", np.arange(-9, 9.01, 1.0))),
-            ("forward from the wall", "0 to 10 mm, 1 mm steps", one_axis("dx", np.arange(0, 10.01, 1.0))),
-            ("turned", "-45 to 45 deg, 5 deg steps", one_axis("yaw", np.arange(-45, 45.01, 5.0))),
-            ("dropped onto the patch", "0.25 to 3 mm, 0.25 mm steps", one_axis("dz", np.arange(0, 3.01, 0.25))),
-            ("dropped, front to back", "random: 0-5 mm off the wall, 0-3 mm drop",
-             [(dx, 0.0, 0.0, dz) for dx, dz in _fb])]
+SEGMENTS = [("sideways", "-3 to 3 mm, 0.25 mm steps", one_axis("dy", np.arange(-3, 3.01, 0.25))),
+            ("forward from the wall", "0 to 3 mm, 0.25 mm steps", one_axis("dx", np.arange(0, 3.01, 0.25))),
+            ("turned", "-10 to 10 deg, 1 deg steps", one_axis("yaw", np.arange(-10, 10.01, 1.0))),
+            ("dropped onto the patch", "0 to 3 mm, 0.25 mm steps", one_axis("dz", np.arange(0, 3.01, 0.25))),
+            ("all at once", "random: 0-3 mm off the wall, +-3 mm sideways, +-10 deg, 0-3 mm drop",
+             [tuple(r) for r in _mix])]
 
 
 def trajectory(args):
@@ -119,15 +120,20 @@ def main():
         for i, m in enumerate(mats):
             mdl.mat_rgba[m] = (1, 1, 1, 1) if i == 0 else (cyan if i < len(res) and res[i][1] else red)
         ref = res[0][0]
-        off = np.flatnonzero(ref[:, 2] < z_track)  # the reference die has left the track (finished)
-        frames = min(len(ref), (off[0] if len(off) else len(ref)) + FPS // 2)
+        Q = np.stack([q for q, _ in res])  # (dice, frames, 7)
+        on = Q[:, :, 2] > z_track
+        moving = np.r_[np.linalg.norm(np.diff(Q[:, :, :3], axis=1), axis=2).max(0) > 2e-5, False]
+        busy = np.flatnonzero(moving & on.any(0))  # some die still on the track and moving
+        frames = min(len(ref), (busy[-1] if len(busy) else 0) + FPS // 2)
         look = ref[0, :3].copy()
         for f in range(frames):
             for i in range(n):
                 qp = res[i][0][f] if i < len(res) else np.r_[0, 0, -10, 1, 0, 0, 0]
                 d.mocap_pos[i], d.mocap_quat[i] = qp[:3], qp[3:7]
-            if ref[f, 2] > z_track:  # follow the reference die while it is on the track
+            if ref[f, 2] > z_track:  # follow the reference die while it is on the track,
                 look += 0.25 * (ref[f, :3] - look)
+            elif on[:, f].any():  # then the dice still on it
+                look += 0.08 * (Q[on[:, f], f, :3].mean(0) - look)
             cam.lookat[:] = look
             mujoco.mj_forward(mdl, d)
             r.update_scene(d, cam)
