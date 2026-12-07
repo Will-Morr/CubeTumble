@@ -95,6 +95,15 @@ def _hull_yz(poly, x0, x1):
     return Manifold.hull_points(np.array([[x, y, z] for y, z in poly for x in (x0, x1)], float))
 
 
+def plain_arch(theta, s, valley, w, n=101, sink=0.5):
+    """A plain (no divot) arch of size s, as divot_arch's edges, but w either side of the centerline."""
+    a = s / 2
+    x0, zv = a * np.arcsinh(1.0), -a * np.sqrt(2)
+    top = arch_local(s, n, 0.0)
+    pts = to_world(np.vstack([top, [[top[-1, 0], zv - sink], [-x0, zv - sink]]]), theta, s, valley)
+    return Manifold.hull_points(np.vstack([np.column_stack([pts[:, 0], np.full(len(pts), y), pts[:, 1]]) for y in (-w, w)]))
+
+
 def divot_arch(theta, s, valley, recess, n=101, sink=0.5):
     """One self-centering arch, s wide (lateral y in ±s/2), as in RollingCube/asymmetric_divot.py.
 
@@ -147,7 +156,21 @@ def leg_pieces(leg, track, z_floor=None, lip=0.0, lead=0.0):
     if track.chute.crest:  # the first arch starts at its top P; the corner's level shelf fills in behind it
         cut = _box(crest_start(track, tilts[0]), 1e3, -s, s, -1e3, 1e3)
         arches[0] = [m ^ cut for m in arches[0]]
-    return [_world(m, leg.start, leg.heading) for m in body + [m for a in arches for m in a]]
+    extra = []
+    k = next(i for i, l in enumerate(track.legs) if l is leg)
+    ch = track.chute
+    if ch.crest and not ch.end_wall and k > 0:
+        # Inside the corner the slot is s + 2·clearance wide: the first arches widen to it (plain arch surface out
+        # to the slot's walls, flush with the incoming leg and the stopping wall) instead of leaving a 0.6 mm gap
+        # down to the bed on each side.
+        cor, half = track.corners[k], s / 2 + ch.clearance
+        o = cor.end[:2] + ch.mid(s) * cor.h_in
+        u_end = float(np.dot(o - leg.start[:2], leg.heading)) + s / 2
+        z_fill = min(leg.valleys(s)[:3, 2]) - 0.2 - leg.start[2]  # top of the corner's fill (corner_pieces), local
+        box = _box(crest_start(track, tilts[0]), u_end, -half, half, z_fill, 1e3)
+        for t_, p in list(zip(tilts, valleys(tilts, s)))[:2]:
+            extra.append(plain_arch(t_, s, p, half, sink=s) ^ box)  # skirt reaches the fill below: no overhang
+    return [_world(m, leg.start, leg.heading) for m in body + [m for a in arches for m in a] + extra]
 
 
 def leg_solid(leg, track, z_floor, lip=0.0, lead=0.0):
@@ -198,8 +221,10 @@ def corner_pieces(cor, track, z_floor, theta_N, k_in=None):
             k = next(i for i, c in enumerate(track.corners) if c is cor)
             zfill = min(track.legs[k].valleys(s)[:3, 2]) - 0.2
             floor = [_box(xe, pu, lo, hi, zb, top), _box(-s / 2, pu, tlo, thi, zb, top)]
-            if zfill > zb:
-                floor.append(_box(pu - 0.5, xs, flo, fhi, zb, zfill))
+            if zfill > zb:  # below the widened first arches (leg_pieces), both sides of the outgoing leg
+                floor.append(_box(xe, xs, flo, fhi, zb, zfill))
+                nlo, nhi = sorted([-sigma * s / 2, -sigma * half])
+                floor.append(_box(xe, xs, nlo, nhi, zb, zfill))
         else:
             floor = [_box(xe, pu, -outer, outer, zb, zN - cor.drop)]
     else:
@@ -276,6 +301,10 @@ def build(*tracks, plate=True, ground=None):
     if ground is not None:
         lo, hi = np.asarray(solid.bounding_box()).reshape(2, 3)
         solid = solid ^ _box(lo[0] - 1, hi[0] + 1, lo[1] - 1, hi[1] + 1, ground, hi[2] + 1)
+    # Sealed slivers of empty space where pieces meet are inverted shells: drop them (the print is solid there).
+    shells = solid.decompose()
+    if any(p.volume() < 0 for p in shells):
+        solid = Manifold.compose([p for p in shells if p.volume() > 0])
     mesh = solid.to_mesh64()
     # manifold3d output is already clean; trimesh processing would merge near-coincident vertices into holes
     return trimesh.Trimesh(mesh.vert_properties[:, :3], mesh.tri_verts, process=False)
