@@ -31,18 +31,29 @@ def main():
     ap.add_argument("--turns", default="LLRR")
     ap.add_argument("--s", type=float, default=16.16, help="cube side, mm (Dice2 measured)")
     ap.add_argument("--volume", default="256,256,256", help="printer build volume x,y,z in mm")
+    ap.add_argument("--entry", type=float, default=None, help="first-arch tilt after each corner, deg (default 9)")
+    ap.add_argument("--cruise", type=float, default=None, help="tilt the legs ramp down to, deg (default 3)")
+    ap.add_argument("--exit", type=float, default=None, help="last arch's tilt before each corner, deg (default: cruise)")
     ap.add_argument("--name", default=None)
     a = ap.parse_args()
     arches = [int(x) for x in a.arches.split(",")]
     s = a.s
     lip = build_random.LIP * s / build_random.C.s
-    track = corner_track(replace(build_random.C, s=s), build_random.CHUTE, arches, lip, a.turns)
+    c = replace(build_random.C, s=s)
+    if a.entry is not None:
+        c = replace(c, theta_entry=np.radians(a.entry))
+    if a.cruise is not None:
+        c = replace(c, theta_cruise=np.radians(a.cruise), theta_min=min(c.theta_min, np.radians(a.cruise)))
+    if a.exit is not None:
+        c = replace(c, theta_exit=np.radians(a.exit))
+    track = corner_track(c, build_random.CHUTE, arches, lip, a.turns)
     m = build_print(track)  # solid vertical supports, no plate, last arch flush onto the bed
     m.apply_translation([0, 0, -ground_z(track)])  # bed at z = 0
     size = np.ptp(m.bounds, axis=0)
     vol = np.array([float(v) for v in a.volume.split(",")])
     fits = bool(np.all(size <= vol))
-    name = a.name or f"s_{a.turns}_{'-'.join(map(str, arches))}_s{s:g}"
+    slope = "".join(f"_{k}{v:g}" for k, v in (("e", a.entry), ("c", a.cruise), ("x", a.exit)) if v is not None)
+    name = a.name or f"s_{a.turns}_{'-'.join(map(str, arches))}_s{s:g}{slope}"
     print(f"{name}: legs {arches}, turns {a.turns}; size {size[0]:.1f} × {size[1]:.1f} × {size[2]:.1f} mm "
           f"(volume {vol[0]:g} × {vol[1]:g} × {vol[2]:g}): {'fits' if fits else 'DOES NOT FIT'}; "
           f"watertight {m.is_watertight}, {m.volume / 1e3:.0f} cm³")
