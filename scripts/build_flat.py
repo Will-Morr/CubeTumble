@@ -6,7 +6,7 @@ N arches at the cube's size on a 3 mm base, a short run-off at the far end.
 Writes three variants to models/ (and out/), with renders in docs/renders/:
     flat_divot_...   the self-centering divot profile the towers use
     flat_plain_...   plain catenary arches (no divot), for comparison
-    flat_rails_...   two rails: the middle 50 % of the track's width cut down to the valley line (the top of the
+    flat_rails_...   the divot track with the middle 50 % of its width cut down to the valley line (the top of the
                      base), so the cube runs only on the outer quarters (less surface in contact)
 """
 
@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--s", type=float, default=16.16, help="cube side, mm (Dice2 measured)")
     a = ap.parse_args()
     renders = ROOT / "docs" / "renders"
-    for name, divot, rails in (("divot", 0.1, False), ("plain", 0.0, False), ("rails", 0.0, True)):
+    for name, divot, rails in (("divot", 0.1, False), ("plain", 0.0, False), ("rails", 0.1, True)):
         track = straight(a.arches, a.s, divot)
         m = solid(track, rails)
         size = np.ptp(m.bounds, axis=0)
